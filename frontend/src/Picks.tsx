@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, ArrowRight, ChevronDown, Download, FolderOpen, FolderSearch, Maximize, MessageSquareText, RefreshCw, X, ZoomIn } from 'lucide-react'
-import { CalendarDays, Columns2, Pin, Search, XCircle, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, Download, FolderOpen, FolderSearch, MessageSquareText, RefreshCw, X, Columns2, Pin, XCircle, SlidersHorizontal, ArrowUpDown, Folder, Folders, MoreHorizontal, ImageOff, Check, ImagePlus,Info, Images, Minus,Plus } from 'lucide-react'
+import {Sidebar,Find,Popover,FilterSelect} from './Shell'
+import Loupe from './Loupe'
 import { api, type Session, type Item, type ScanState } from './api'
-import PhotoCompare, { Stars, Exif } from './PhotoCompare'
+import PhotoCompare, { Stars } from './PhotoCompare'
 import './picks.css'
 
 const marks = ['未选', '入选', '备选', '暂缓']
@@ -78,21 +79,36 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const [filter, setFilter] = useState('全部')
   const [cursor, setCursor] = useState(0)
   const [open, setOpen] = useState(false)
-  const [actualSize, setActualSize] = useState(false)
   const [busy, setBusy] = useState('正在读取场次…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
   const root = useRef<HTMLElement>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const viewport=useRef<HTMLDivElement>(null)
+  const [scale,setScale]=useState(()=>Number(localStorage.getItem('photo.scale'))||192)
   const request = useRef(0)
   const moveFocus = useRef(false)
+  const [cols,setCols]=useState(1)
+  const grid=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    const node=grid.current
+    if(!node)return
+    const update=()=>setCols(getComputedStyle(node).gridTemplateColumns.split(' ').length)
+    const monitor=new ResizeObserver(update)
+    monitor.observe(node)
+    update()
+    return()=>monitor.disconnect()
+  },[session?.id,scale])
   const [date,setDate]=useState('')
   const [stars,setStars]=useState(0)
   const [kind,setKind]=useState('直出优先')
   const [sort,setSort]=useState('拍摄时间')
   const [query,setQuery]=useState('')
-  const [scale,setScale]=useState(250)
+  const [details,annotate]=useState(()=>localStorage.getItem('photo.details')==='true')
+  useEffect(()=>{localStorage.setItem('photo.scale',String(scale))},[scale])
+  useEffect(()=>{localStorage.setItem('photo.details',String(details))},[details])
+  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),4500);return()=>clearTimeout(t)},[notice])
+  const [sessionQuery,filterSessions]=useState('')
   const [progress,setProgress]=useState<ScanState|null>(null)
   const [stopping,setStopping]=useState(false)
   const [loading,setLoading]=useState(0)
@@ -146,6 +162,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const page = Math.floor(index / pageSize)
   const pages = Math.ceil(filtered.length / pageSize)
   const start = page * pageSize
+  useEffect(()=>{viewport.current?.scrollTo(0,0)},[page,filter,query,date,kind,stars,sort,session?.id])
   const url = (p: Item, kind: 'thumb' | 'full') => '/media/' + encodeURIComponent(p.id) + '/' + kind + '?v=' + version
   useEffect(()=>{
     if(!open||!current||owner(current)?.offline)return
@@ -305,11 +322,9 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
     if (to < 0 || to >= filtered.length) return
     moveFocus.current = !open
     setCursor(to)
-    setActualSize(false)
   }
   function enlarge(n: number) {
     setCursor(n)
-    setActualSize(false)
     setOpen(true)
   }
   function close() {
@@ -317,21 +332,18 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
     moveFocus.current = true
   }
   useEffect(() => {
-    if (open && current) {
-      if (!dialog.current?.open) dialog.current?.showModal()
-    } else if (open) {
-      setOpen(false)
-    } else if (moveFocus.current) {
+    if(open&&!current)setOpen(false)
+    if(!open&&moveFocus.current){
       moveFocus.current = false
       const el = root.current?.querySelector<HTMLButtonElement>('.ps-active .ps-thumbnail')
       el?.focus({ preventScroll: true })
       el?.scrollIntoView({ block: 'nearest' })
     }
-  }, [open, current?.id, page])
+  }, [open, current?.id, page,compare])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!current || busy || loading || compare || !root.current?.getClientRects().length || e.defaultPrevented ||
+      if (!current || busy || loading || compare || root.current?.querySelector('.popover-menu') || !root.current?.getClientRects().length || e.defaultPrevented ||
           document.querySelector('dialog[open]:not(.ps-viewer), [role="dialog"]:not(.ps-viewer), .shade') ||
           e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
       const target = e.target as HTMLElement
@@ -340,10 +352,12 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
       else if(e.shiftKey)return
       else if (e.key === 'ArrowLeft') move(index - 1)
       else if (e.key === 'ArrowRight') move(index + 1)
+      else if (!open && e.key === 'ArrowUp') move(index - cols)
+      else if (!open && e.key === 'ArrowDown') move(index + cols)
       else if(e.key.toLowerCase()==='c'){if(!e.repeat)compareWith(base,candidate)}
       else if (/^[0-3]$/.test(e.key)) {
         if (!e.repeat) edit(current, { mark: marks[Number(e.key)] })
-      } else if (e.key === ' ' && !e.repeat && (!target.closest('button') || target.closest('.ps-thumbnail'))) {
+      } else if (e.key === ' ' && !e.repeat && (!target.closest('button') || target.closest('.ps-thumbnail,.ps-card-info'))) {
         if (open) close()
         else enlarge(index)
       } else return
@@ -356,157 +370,154 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const disabled=!!busy||!!loading
   const canCompare=!!base&&!!candidate&&base.id!==candidate.id&&displayable(base)&&!owner(base)?.offline&&!disabled
   const summary=(p:Item)=>[p.focal,p.aperture,p.shutter,p.iso&&'ISO '+p.iso].filter(Boolean).join(' · ')
+  const extra=[date,stars,kind!=='直出优先'].filter(Boolean).length
   const pagination = pages > 1 && <div className="ps-pagination">
     <button aria-label="上一页" disabled={!page} onClick={() => move(start - pageSize)}><ArrowLeft /></button>
     <span>{position(page + 1)} / {position(pages)}</span>
     <button aria-label="下一页" disabled={page + 1 === pages} onClick={() => move(start + pageSize)}><ArrowRight /></button>
   </div>
-  const choose = <button className="ps-primary" disabled={disabled} onClick={() => load('choose')}><FolderOpen />选择文件夹</button>
+  const choose=<button className="solid" onClick={()=>load('choose')} disabled={disabled}><FolderOpen/>选择文件夹</button>
+  const allCount=sessions.reduce((n,v)=>n+v.count,0)
+  const openScene=(id:string)=>{if(!disabled)void load('open',id)}
+  function showPair(){
+    const target=items.find(p=>owner(p)?.id===owner(current)?.id&&p.path===current.companion)
+    if(target){reset();setKind('全部文件');moveIndex(target.id)}
+  }
   return <section className="picks" ref={root} aria-label="选片台">
-    <div className="ps-title">
-      <h1>选片台{session && <span>{position(results.length)}</span>}</h1>
-      {session && <div className="ps-actions">
-        {!allSessions&&<button disabled={disabled || !items.length} onClick={exportList}><Download />导出本场</button>}
-        {choose}
-      </div>}
-    </div>
-    {session && <div className="ps-session">
-      <label className="ps-select"><span>场次</span>
-        <select aria-label="切换场次" disabled={disabled} value={allSessions?"*":session.id} onChange={e => load('open', e.target.value)}>
+    <Sidebar target="picks">
+      <div className="rail-caption"><h3>拍摄场次</h3><button title="添加拍摄文件夹" aria-label="添加拍摄文件夹" disabled={disabled} onClick={()=>load('choose')}><Plus/></button></div>
+      {sessions.length>6&&<input className="scene-query" value={sessionQuery} onChange={e=>filterSessions(e.target.value)} placeholder="查找场次"/>}
+      <button className="rail-item" aria-pressed={allSessions} disabled={disabled||!session} onClick={()=>openScene('*')}><Folders/><span>全部场次</span><small>{allCount}</small></button>
+      {sessions.filter(s=>s.name.toLowerCase().includes(sessionQuery.toLowerCase())).map(s=><button className="rail-item" key={s.id} disabled={disabled} aria-pressed={!allSessions&&s.id===session?.id} title={s.path} onClick={()=>openScene(s.id)}>
+        {s.offline?<ImageOff/>:<Folder/>}<span>{s.name}</span><small>{s.offline?'离线':s.count}</small>
+      </button>)}
+    </Sidebar>
+    <div className="work-head">
+      <label className="scene-title" title={allSessions?'全部场次':session?.path}>
+        <h1>{session?(allSessions?'全部场次':session.name):'选片台'}</h1>
+        {session&&<><ChevronDown/><select aria-label="切换场次" disabled={disabled} value={allSessions?'*':session.id} onChange={e=>openScene(e.target.value)}>
           <option value="*">全部场次 · 按日期查看</option>
-          {sessions.map(s => <option key={s.id} value={s.id}>{s.name} · {s.count} 张{ s.offline ? ' · 离线' : '' }　{ s.path }</option>)}
-        </select>
-        <b>{allSessions?'全部场次':session.name}</b><ChevronDown />
+          {sessions.map(s=><option key={s.id} value={s.id}>{s.name} · {s.count} 张{ s.offline?' · 离线':''}　{ s.path }</option>)}
+        </select></>}
       </label>
-      <span className="ps-path" title={allSessions?'':session.path}>{allSessions?sessions.length+' 个文件夹':session.path}</span>
-      {!allSessions&&<>
-      <button disabled={disabled} title="选择保留原有文件和子目录的新位置，仅更改场次索引" onClick={() => load('relocate', session.id)}><FolderSearch />重新定位</button>
-      <button disabled={disabled || session.unlinked} onClick={() => load('rescan', session.id)}><RefreshCw />重新扫描</button></>}
-    </div>}
-    {reference && <div className="ps-reference">
+      {session&&<>
+        <Find placeholder="文件、相机、镜头或理由" name="搜索图库" value={query} onChange={q=>{setQuery(q);setCursor(0)}}/>
+        {choose}
+        {!allSessions&&<Popover label="场次操作" disabled={disabled} caption={<MoreHorizontal/>}>
+          <small className="path">{session.path}</small>
+          <button data-dismiss disabled={!!session.unlinked} onClick={()=>load('rescan',session.id)}><RefreshCw/>重新扫描</button>
+          <button data-dismiss onClick={()=>load('relocate',session.id)}><FolderSearch/>重新定位</button>
+          <button data-dismiss disabled={!items.length} onClick={exportList}><Download/>导出本场</button>
+        </Popover>}
+      </>}
+    </div>
+    {reference&&<div className="ps-reference">
       <span>本场参考</span><b title={reference.title}>{reference.title} · {reference.author}</b>
-      <button disabled={!!busy} onClick={() => onReference(reference.id)}>查看参考<ArrowRight/></button>
-      <button disabled={!!busy} onClick={() => link(null)}>解除关联</button>
+      <button disabled={disabled} onClick={()=>onReference(reference.id)}>查看参考<ArrowRight/></button>
+      <button disabled={disabled} title="解除关联" aria-label="解除关联" onClick={()=>link(null)}><X/></button>
     </div>}
-    {pending && <div className="ps-reference">
-      <span>来自资料库</span><b>{pending.title} · {pending.author}</b>
-      {!session||allSessions ? <span>选择场次后可关联</span> : pending.id === reference?.id ? <span>已关联本场</span> :
-        <button disabled={!!busy} onClick={() => link(pending)}>{reference ? '替换本场参考' : '关联本场'}</button>}
-      <button disabled={!!busy} aria-label="取消待关联的参考" onClick={dismissPending}><X /></button>
+    {pending&&<div className="ps-reference">
+      <span>来自资料库</span><b title={pending.title}>{pending.title} · {pending.author}</b>
+      {!session||allSessions?<span>选择场次后可关联</span>:pending.id===reference?.id?<span>已关联本场</span>:
+        <button disabled={disabled} onClick={()=>link(pending)}>{reference?'替换本场参考':'关联本场'}</button>}
+      <button disabled={disabled} aria-label="取消待关联的参考" onClick={dismissPending}><X/></button>
     </div>}
-    {error && <div className="ps-error" role="alert">{error}<button onClick={() => load('open', session?.id)}>重新读取</button></div>}
-    {notice && <p className="ps-message" role="status">{notice}</p>}
-    {!allSessions&&session?.offline && <p className="ps-error">{session.unlinked
-      ? '已恢复选片记录。请点「重新定位」选择此场次的原片文件夹。'
-      : '原片文件夹离线。接入硬盘后重新扫描，若已更换盘符或目录，请点「重新定位」。'}</p>}
-    {busy&&progress&&<div className="ps-progress" role="status">
+    {error&&<div className="ps-error" role="alert">{error}<button onClick={()=>load('open',session?.id)}>重新读取</button></div>}
+    {!allSessions&&session?.offline&&<div className="ps-error">{session.unlinked?'请重新定位原片文件夹，恢复后即可显示图片。':'原片目录离线，请接入硬盘再重新扫描。'}
+      <button disabled={disabled} onClick={()=>load('relocate',session.id)}>重新定位</button></div>}
+    {busy&&<div className="ps-center" role="status">
+      {progress?<div className="ps-progress">
         <div><b>{progress.phase}</b><span>{progress.done}{progress.total>0?' / '+progress.total:''}</span>
         <button disabled={stopping} onClick={cancel}><XCircle/>{stopping?'正在取消…':'取消扫描'}</button></div>
         <progress value={progress.total?progress.done:undefined} max={progress.total||1}/>
         <p>已读取 {progress.updated} · 已复用 {progress.reused}　扫描期间可以切回资料库。</p>
-      </div>}
-    {busy&&!progress&&<p className="ps-empty" role="status">{busy}</p>}
-    {!session ? !busy&&
-      <div className="ps-intro">
-        <h2>从一次拍摄开始</h2>
-        <p>选择拍摄文件夹，按日期浏览直出 JPEG、PNG 和 RAW 内嵌预览。原片只读。</p>
-        {choose}
-      </div> : <div hidden={!!busy}>
-      <div className="ps-tools">
-        <label><CalendarDays/><select aria-label="按拍摄日期" value={date} onChange={e=>{setDate(e.target.value);setCursor(0)}}>
-          <option value="">全部拍摄日期</option>{dates.map(d=><option key={d}>{d}</option>)}</select></label>
-        <label><select aria-label="文件类型" value={kind} onChange={e=>{setKind(e.target.value);setCursor(0)}}>
-          {['直出优先','全部文件','JPEG','RAW','未配对 RAW','缺失或无预览'].map(t=><option key={t}>{t}</option>)}</select></label>
-        <label><select aria-label="按星级筛选" value={stars} onChange={e=>{setStars(+e.target.value);setCursor(0)}}>
-          <option value="0">全部星级</option><option value="-1">未评级</option>{[1,2,3,4,5].map(v=><option key={v} value={v}>{v===5?'5 星':v+' 星及以上'}</option>)}</select></label>
-        <label><SlidersHorizontal/><select aria-label="排序方式" value={sort} onChange={e=>{setSort(e.target.value);setCursor(0)}}>
-          {['拍摄时间','最新在前','星级优先','文件名'].map(t=><option key={t}>{t}</option>)}</select></label>
-        <label className="ps-search"><Search/><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setCursor(0)}} placeholder="文件、相机、镜头或理由" aria-label="搜索图库"/></label>
-        <button onClick={reset}>重置</button>
-      </div>
-      {items.some(p=>!p.preview&&!p.missing)&&<div className="ps-message">旧索引尚未读取拍摄信息。{allSessions?'切换到对应场次后请重新扫描。':'点「重新扫描」补充日期、参数和 RAW 配对。'}</div>}
-      <div className="ps-bar">
+      </div>:busy}
+    </div>}
+    {!session?!busy&&<div className="ps-center">
+      <div className="empty-mark"><ImagePlus/></div>
+      <h2>从一次拍摄开始</h2>
+      <p>选择一个文件夹，按拍摄时间浏览照片。原片保留在原来的位置。</p>{choose}
+      <small>JPEG　·　PNG　·　RAW 内嵌预览</small>
+    </div>:<div className="ps-content" hidden={!!busy}>
+      <div className="view-line">
         <div className="ps-filters" role="group" aria-label="按选片状态筛选">
-          {['全部', ...marks].map(m => <button key={m} aria-pressed={filter === m} onClick={() => { setFilter(m); setCursor(0) }}>
-            {m}<span>{m === '全部' ? results.length : results.filter(p => p.mark === m).length}</span>
+          {['全部',...marks].map(m=><button key={m} aria-pressed={filter===m} onClick={()=>{setFilter(m);setCursor(0)}}>
+            {m}<span>{m==='全部'?results.length:results.filter(p=>p.mark===m).length}</span>
           </button>)}
         </div>
-        <div className="ps-duo">
-          <label title="缩略图尺寸"><input type="range" aria-label="图库缩略图尺寸" value={scale} min={210} max={400} step={10} onChange={e=>setScale(+e.target.value)}/></label>
-          <button className="ps-duo-start" disabled={!canCompare} onClick={()=>compareWith(base,candidate)} title="固定左侧基准，与相邻帧比较（C）"><Columns2/>双图对照</button>{pagination}
+        <div className="layout">
+          <Popover label="筛选照片" active={extra>0} caption={<><SlidersHorizontal/>筛选{extra>0&&<b>{extra}</b>}</>}>
+            <div className="filters-sheet">
+              <FilterSelect title="拍摄日期" value={date||'全部拍摄日期'} choices={['全部拍摄日期',...dates]} select={v=>{setDate(v==='全部拍摄日期'?'':v);setCursor(0)}}/>
+              <FilterSelect title="文件类型" value={kind} choices={['直出优先','全部文件','JPEG','RAW','未配对 RAW','缺失或无预览']} select={v=>{setKind(v);setCursor(0)}}/>
+              <FilterSelect title="星级" value={stars===-1?'未评级':stars===0?'全部星级':stars===5?'5 星':stars+' 星及以上'} choices={['全部星级','未评级','1 星及以上','2 星及以上','3 星及以上','4 星及以上','5 星']} select={v=>{setStars(v==='未评级'?-1:parseInt(v)||0);setCursor(0)}}/>
+              <div><button onClick={reset}>重置</button><button className="solid" data-dismiss>显示 {filtered.length} 张</button></div>
+            </div>
+          </Popover>
+          <Popover label="排序方式" caption={<><ArrowUpDown/><span>{sort}</span></>}>
+            {['拍摄时间','最新在前','星级优先','文件名'].map(t=><button data-dismiss aria-pressed={sort===t} key={t} onClick={()=>{setSort(t);setCursor(0)}}>{t}</button>)}
+          </Popover>
+          <button className="control ps-duo-start" disabled={!canCompare} onClick={()=>compareWith(base,candidate)} title="按 C 对比相邻两张"><Columns2/>双图对照</button>
         </div>
       </div>
-      <div className="ps-hints">
-        <span>{loading?'正在加载其余 '+loading+' 条索引…':held?'左图已固定 · '+held.path:'点图放大　C 对照相邻帧　1 / 2 / 3 取舍　Shift + 1–5 评级'}{held&&<button onClick={()=>pin('')}>取消固定</button>}</span>
-        <span>{filtered.length} 张可见 · {items.length} 个文件　<SaveState /></span>
-      </div>
-      {!current && !error && <div className="ps-empty">
-        {items.length ? <>没有符合筛选的照片。<button onClick={reset}>清空筛选</button></> :
-          session.offline ? '当前场次没有可显示的记录。' : '文件夹内没有可索引的照片。'}
+      {(extra>0||held||items.some(p=>!p.preview&&!p.missing))&&<div className="ps-selection">
+        {held&&<button onClick={()=>pin('')}><Pin/>固定 {held.path}<X/></button>}
+        {date&&<button onClick={()=>{setDate('');setCursor(0)}}>{date}<X/></button>}
+        {kind!=='直出优先'&&<button onClick={()=>{setKind('直出优先');setCursor(0)}}>{kind}<X/></button>}
+        {stars!==0&&<button onClick={()=>{setStars(0);setCursor(0)}}>{stars===-1?'未评级':stars+' 星及以上'}<X/></button>}
+        {items.some(p=>!p.preview&&!p.missing)&&<span>旧场次可{allSessions?'逐场重新扫描补充参数。':<button onClick={()=>load('rescan',session.id)}>重新扫描以读取参数</button>}</span>}
       </div>}
-      <div className="ps-grid" inert={!!loading} style={{gridTemplateColumns:"repeat(auto-fill, minmax("+scale+"px, 1fr))"}}>
-        {filtered.slice(start, start + pageSize).map((item, n) => <div key={item.id} className={index === start + n ? 'ps-active' : ''}>
-          <div className="ps-mat">
-          <button className="ps-thumbnail" aria-label={'放大 ' + item.path} onFocus={() => setCursor(start + n)} onClick={() => enlarge(start + n)}>
-            {owner(item)?.unlinked ? <span className="ps-unavailable">等待定位原片</span> :
-              item.missing?<span className="ps-unavailable">原片已缺失</span>:item.preview==='none'?<span className="ps-unavailable">RAW · 无内嵌预览</span>:item.preview==='invalid'?<span className="ps-unavailable">无法解码此文件</span>:
-              <Photo key={version} src={url(item, 'thumb')} path={item.path} />}
-          </button>
-          {displayable(item)&&!owner(item)?.offline&&<button className="ps-pin" title={pinned===item.id?'取消固定':held?'与固定照片对照':'固定为对照左图'} aria-label={(held&&pinned!==item.id?'对照 ':'固定 ')+item.path} aria-pressed={pinned===item.id} onClick={()=>{
-            if(held&&pinned!==item.id){compareWith(held,item);return}
-            pin(pinned===item.id?'':item.id);setCursor(start+n)
-          }}>{held&&pinned!==item.id?<Columns2/>:<Pin/>}</button>}
-          {(item.raw||item.companion)&&<span title={item.companion} className="ps-pair">{item.raw?(item.preview==='embedded'?'RAW 预览':'RAW'):'JPEG + RAW'}</span>}
-          </div>
-          <div className="ps-caption">
-            <button title={item.path + (item.reason ? '\n' + item.reason : '')} onClick={() => enlarge(start + n)}>
-              <span><bdi dir="ltr">{item.path}</bdi></span>{item.reason && <MessageSquareText aria-label="已写理由" />}
-            </button>
-            <label className="ps-select" data-mark={item.mark}>
-              <select aria-label={item.path + ' 的选片状态'} value={item.mark} onFocus={() => setCursor(start + n)}
-                onChange={e => { edit(item, { mark: e.target.value }); e.target.blur() }}>
-                {marks.map(m => <option key={m}>{m}</option>)}
-              </select>{item.mark}<ChevronDown />
-            </label>
-          </div>
-          <div className="ps-card-info"><Stars value={item.stars} onChange={stars=>edit(item,{stars})}/><small title={item.captured}>{dateOf(item)}</small></div>
-          <div className="ps-params" title={[owner(item)?.name,item.camera,item.lens,summary(item)].filter(Boolean).join(' · ')}>{[allSessions?owner(item)?.name:'',summary(item)||item.camera].filter(Boolean).join(' · ')}</div>
-          {item.changed&&<button className="ps-check" onClick={()=>enlarge(start+n)}>文件变动 · 请复核原标记「{item.previousMark}」 {item.previousStars||0} 星</button>}
-        </div>)}
-      </div>
-      {pages > 1 && <div className="ps-bottom">{pagination}</div>}
-    </div>}
-    {open && current && <dialog ref={dialog} className="ps-viewer" aria-label="查看大图"
-      onCancel={e => { e.preventDefault(); close() }}>
-      <div className="ps-toolbar">
-        <button aria-label="上一张" disabled={index === 0} onClick={() => move(index - 1)}><ArrowLeft /></button>
-        <span>{position(index + 1)} / {position(filtered.length)}</span>
-        <button aria-label="下一张" disabled={index === filtered.length - 1} onClick={() => move(index + 1)}><ArrowRight /></button>
-        <strong title={current.path}>{current.path}</strong>
-        {reference && <button onClick={() => { close(); onReference(reference.id) }}>查看参考<ArrowRight/></button>}
-        {canCompare&&<button onClick={()=>compareWith(base,candidate)}><Columns2/>双图对照</button>}
-        {!owner(current)?.offline && displayable(current)&&<button aria-pressed={actualSize} onClick={() => setActualSize(!actualSize)}>
-          {actualSize ? <><Maximize />适应窗口</> : <><ZoomIn />原始大小</>}
-        </button>}
-        <button aria-label="关闭大图" title="关闭大图 (Esc)" onClick={close}><X /></button>
-      </div>
-      <div className={'ps-stage' + (actualSize ? ' ps-natural' : '')} key={current.id}>
-        {owner(current)?.offline ? <span className="ps-unavailable">原片离线</span> : !displayable(current)?<span className="ps-unavailable">{current.missing?'原片已缺失':'此文件无可用预览'}</span>: <Photo full path={current.path} src={url(current, 'full')} />}
-      </div>
-      <div className="ps-exif-row"><Stars value={current.stars} onChange={stars=>edit(current,{stars})}/>
-        <Exif item={current}/>
-        {current.raw&&<span>{current.preview==='embedded'?'RAW 内嵌预览':'RAW'}</span>}
-        {current.companion&&<button title={current.companion} onClick={()=>{const target=items.find(p=>owner(p)?.id===owner(current)?.id&&p.path===current.companion);if(target){reset();setKind('全部文件');moveIndex(target.id);setActualSize(false)}}}>查看配对{current.raw?' JPEG':' RAW'}</button>}
-      </div>
-      <div className="ps-decide">
-        <div className="ps-marks" role="group" aria-label="选片状态">
-          {marks.map((m, n) => <button key={m} aria-pressed={current.mark === m} onClick={() => edit(current, { mark: m })}><kbd>{n}</kbd>{m}</button>)}
+      <div className="ps-scroll" ref={viewport}>
+        {!current&&!error&&<div className="ps-center">
+          <Images/><h2>{items.length?'没有匹配的照片':'还没有可用的照片'}</h2>
+          {items.length?<button className="solid" onClick={reset}>清空筛选</button>:<p>请选择包含 JPEG、PNG 或 RAW 的拍摄文件夹。</p>}
+        </div>}
+        <div className="ps-grid" ref={grid} inert={!!loading} style={{gridTemplateColumns:'repeat(auto-fill, minmax('+scale+'px, 1fr))'}}>
+          {filtered.slice(start,start+pageSize).map((item,n)=>{
+            const active=index===start+n
+            return <div key={item.id} className={active?'ps-card ps-active':'ps-card'}>
+              <div className="ps-mat">
+                <button className="ps-thumbnail" title={item.path} aria-label={'放大 '+item.path} onFocus={()=>setCursor(start+n)} onClick={()=>enlarge(start+n)}>
+                  {owner(item)?.unlinked?<span className="ps-unavailable">等待定位原片</span>:
+                  item.missing?<span className="ps-unavailable">原片已缺失</span>:item.preview==='none'?<span className="ps-unavailable">RAW · 无内嵌预览</span>:item.preview==='invalid'?<span className="ps-unavailable">无法解码此文件</span>:
+                  <Photo key={version} src={url(item,'thumb')} path={item.path}/>}
+                </button>
+                {displayable(item)&&!owner(item)?.offline&&<button className="ps-pin" title={pinned===item.id?'取消固定':held?'与固定照片对照':'固定为对照左图'} aria-label={(held&&pinned!==item.id?'对照 ':'固定 ')+item.path} aria-pressed={pinned===item.id} onClick={()=>{
+                  if(held&&pinned!==item.id){compareWith(held,item);return}
+                  pin(pinned===item.id?'':item.id);setCursor(start+n)
+                }}>{held&&pinned!==item.id?<Columns2/>:<Pin/>}</button>}
+                {(item.raw||item.companion)&&<span title={item.companion} className="ps-pair">{item.raw?(item.preview==='embedded'?'RAW 预览':'RAW'):'JPEG + RAW'}</span>}
+              </div>
+              <div className="ps-caption">
+                <button title={item.path+(item.reason?' · '+item.reason:'')} onClick={()=>enlarge(start+n)}>
+                  <span><bdi dir="ltr">{item.path.split('/').pop()}</bdi></span>{item.reason&&<MessageSquareText aria-label="已写理由"/>}
+                </button>
+                <label className="ps-select" data-mark={item.mark}>
+                  <select aria-label={item.path+' 的选片状态'} value={item.mark} onFocus={()=>setCursor(start+n)} onChange={e=>{edit(item,{mark:e.target.value});e.target.blur()}}>
+                  {marks.map(m=><option key={m}>{m}</option>)}</select>{item.mark==='入选'&&<Check/>}{item.mark}<ChevronDown/>
+                </label>
+              </div>
+              <div className="ps-card-info"><Stars value={item.stars} onChange={stars=>{setCursor(start+n);edit(item,{stars})}}/><small title={item.captured}>{allSessions?owner(item)?.name:dateOf(item)}</small></div>
+              {details&&<div className="ps-params" title={[owner(item)?.name,item.camera,item.lens,summary(item)].filter(Boolean).join(' · ')}>{summary(item)||item.camera||'无拍摄参数'}</div>}
+              {item.changed&&<button className="ps-check" onClick={()=>enlarge(start+n)}>请复核原标记「{item.previousMark}」 {item.previousStars||0} 星</button>}
+            </div>
+          })}
         </div>
-        <textarea key={current.id} aria-label="选片理由" placeholder="写下取舍理由…" rows={2} value={current.reason}
-          onChange={e => edit(current, { reason: e.target.value })} />
       </div>
-      <div className="ps-hints"><span>{current.changed?'原片变动，需复核「'+current.previousMark+'」 '+(current.previousStars||0)+' 星 '+(current.previousReason||''):'← → 切换照片　Esc 返回选片台'}</span><SaveState /></div>
-    </dialog>}
-    {compare&&compareItems.length>1&&<PhotoCompare left={itemMap.get(compare.a)!} right={itemMap.get(compare.b)!} items={compareItems} onEdit={edit} onClose={()=>setCompare(null)} status={<SaveState/>}/>}
+      <div className="ps-status">
+        {notice?<button className="scan-result" role="status" title={notice} onClick={()=>setNotice('')}><span>{notice}</span><X/></button>:
+        <span>{loading?'加载中 · 剩余 '+loading+' 条':filtered.length+' 张可见 · '+items.length+' 个文件'}</span>}
+        {pagination}
+        <div><button className="control" title="显示拍摄参数" aria-label="显示拍摄参数" aria-pressed={details} onClick={()=>annotate(!details)}><Info/></button>
+        <label className="width-tool" title="缩略图尺寸"><Minus/><input type="range" aria-label="图库缩略图尺寸" value={scale} min={165} max={356} step={1} onChange={e=>setScale(+e.target.value)}/><Plus/></label>
+        <SaveState/></div>
+      </div>
+    </div>}
+    {notice&&!session&&<button className="toast" role="status" onClick={()=>setNotice('')}>{notice}<X/></button>}
+    {open&&current&&<Loupe items={filtered} index={index} move={move} edit={edit} close={close} url={url} owner={owner} status={<SaveState/>}
+      compare={canCompare?()=>compareWith(base,candidate):undefined}
+      reference={reference?()=>{close();onReference(reference.id)}:undefined}
+      companion={current.companion?showPair:undefined}/>}
+    {compare&&compareItems.length>1&&<PhotoCompare left={itemMap.get(compare.a)!} right={itemMap.get(compare.b)!} items={compareItems} onEdit={edit} onClose={()=>{setCompare(null);moveFocus.current=true}} status={<SaveState/>}/>}
   </section>
 }

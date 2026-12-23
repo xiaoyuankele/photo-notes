@@ -203,10 +203,16 @@ func start() error {
 			}
 		}},
 	})
-	s.window = s.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "studio", Title: "摄影手记", Width: 1340, Height: 860, MinWidth: 960, MinHeight: 650, URL: "/",
+	windowOptions := application.WebviewWindowOptions{
+		Name: "studio", Title: "摄影手记", Width: 1340, Height: 780, MinWidth: 960, MinHeight: 650, URL: "/",
 		BackgroundColour: application.NewRGB(255, 255, 255), EnableFileDrop: true,
-	})
+	}
+	// Windows applies display scaling to the window before centering it.
+	// Use the monitor work area at startup and keep a smaller restore size.
+	if runtime.GOOS == "windows" {
+		windowOptions.StartState = application.WindowStateMaximised
+	}
+	s.window = s.app.Window.NewWithOptions(windowOptions)
 	s.window.OnWindowEvent(events.Common.WindowFilesDropped, s.handleDrop)
 	return s.app.Run()
 }

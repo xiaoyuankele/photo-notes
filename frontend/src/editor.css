@@ -1,0 +1,230 @@
+/* Keep the image visible while the right pane scrolls through optional fields. */
+dialog.editor {
+  --ed-accent: #ae4c18;
+  --ed-line: #e3e1dd;
+  --ed-muted: #696762;
+  --ed-gap: 15px;
+  width: min(1000px, 94vw);
+  height: min(700px, 91vh);
+  max-width: 96vw;
+  max-height: 94vh;
+  background: #fff;
+  border: 1px solid #dedbd6;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  color: #252421;
+  font: 14px/1.5 var(--sans);
+  box-shadow: 0 16px 65px #1515132a;
+}
+dialog.editor::backdrop { background: #24221f54; }
+dialog.editor form {
+  height: 100%;
+  max-height: none;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+dialog.editor .dialog-head, dialog.editor .dialog-foot {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  gap: 12px;
+  padding: 14px 24px;
+  border-color: var(--ed-line);
+}
+dialog.editor .dialog-head { justify-content: start; border-bottom: 1px solid var(--ed-line); }
+dialog.editor .dialog-head h2 {
+  margin: 0 16px 0 0;
+  font: 650 18px/1.5 var(--sans);
+}
+dialog.editor .dialog-head .icon { margin-left: auto; width: 28px; height: 28px; }
+dialog.editor button { border-radius: 6px; gap: 6px; font: 500 13px/1.4 var(--sans); }
+dialog.editor button svg { width: 16px; height: 16px; flex: none; }
+dialog.editor button:not(:disabled):not(.solid):hover { color: var(--ed-accent); background: #f6f3ef; }
+dialog.editor .segmented {
+  display: flex;
+  gap: 0;
+  border-radius: 7px;
+  padding: 3px;
+  background: #f3f2ef;
+  border: 0;
+}
+dialog.editor .segmented button {
+  padding: 5px 15px;
+  border: 0;
+  color: #696862;
+  border-radius: 5px;
+}
+dialog.editor .segmented button[aria-pressed=true] {
+  background: #fff;
+  color: #24241f;
+  font-weight: 600;
+  box-shadow: 0 1px 3px #201d1718;
+}
+dialog.editor .edit-body {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: 43% minmax(0, 1fr);
+}
+dialog.editor .attachment {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 19px 22px;
+  border: 0;
+  border-right: 1px solid var(--ed-line);
+  background: #f8f7f5;
+}
+dialog.editor .attachment small, dialog.editor .dialog-foot small,
+dialog.editor .filefield span, dialog.editor .ed-section summary span,
+dialog.editor .relation-picker small {
+  font: 400 12px/1.5 var(--sans);
+  color: var(--ed-muted);
+}
+dialog.editor .attachment small { text-align: center; }
+dialog.editor .filefield {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  gap: 10px;
+  font-size: 13px;
+}
+dialog.editor .filefield button {
+  padding: 5px 10px;
+  margin-left: auto;
+  border: 1px solid #d8d6d2;
+  background: white;
+}
+dialog.editor .ed-drop, dialog.editor .ed-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+  background: #eeedea;
+  border-radius: 7px;
+}
+dialog.editor .ed-stage img { display: block; width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+dialog.editor button.ed-drop { background: #fdfcfb; gap: 8px; border: 1px dashed #c9c6bf; }
+dialog.editor button.ed-drop svg { width: 32px; height: 32px; stroke-width: 1.3; margin-bottom: 3px; color: var(--ed-accent); }
+dialog.editor button.ed-drop strong { font-size: 15px; }
+dialog.editor button.ed-drop span { font-weight: 400; font-size: 12px; color: var(--ed-muted); }
+dialog.editor.file-drop-target-active { outline: 0; }
+dialog.editor.file-drop-target-active .attachment {
+  background: #fff3e9;
+  outline: 2px dashed var(--ed-accent);
+  outline-offset: -5px;
+}
+dialog.editor .ed-order { display: flex; align-items: center; gap: 6px; }
+dialog.editor .ed-order button { padding: 6px 8px; }
+dialog.editor .ed-order button:first-child:disabled { color: var(--ed-accent); background: #fae9dc; opacity: 1; }
+dialog.editor .ed-order button:last-child { margin-left: auto; color: var(--ed-muted); }
+dialog.editor .tray {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+dialog.editor .tray button {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border: 2px solid transparent;
+  padding: 2px;
+  background: #fff;
+}
+dialog.editor .tray button[aria-pressed=true] { border-color: var(--ed-accent); }
+dialog.editor .tray img { object-fit: contain; width: 100%; height: 100%; }
+dialog.editor .fields, dialog.editor .ed-extra {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--ed-gap);
+}
+dialog.editor .fields {
+  padding: 22px 26px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+dialog.editor .fields .wide { grid-column: 1 / -1; min-width: 0; }
+dialog.editor .fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font: 500 13px/1.45 var(--sans);
+  color: #43423e;
+}
+dialog.editor .fields input, dialog.editor .fields textarea {
+  font: 400 14px/1.5 var(--sans);
+  border: 1px solid #d8d6d2;
+  border-radius: 6px;
+  padding: 8px 11px;
+  color: #1e1e1b;
+  background: #fff;
+  width: 100%;
+}
+dialog.editor .fields textarea { min-height: 56px; resize: vertical; }
+dialog.editor .fields input:focus, dialog.editor .fields textarea:focus {
+  border-color: var(--ed-accent);
+  outline: 0;
+  box-shadow: 0 0 0 3px #ae4c1811;
+}
+dialog.editor .fields ::placeholder { color: #84827c; font-size: 13px; }
+dialog.editor .ed-url { position: relative; width: 100%; }
+dialog.editor .fields .ed-url input { padding-left: 34px; }
+dialog.editor .ed-url svg {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--ed-muted);
+}
+dialog.editor .ed-section { border-top: 1px solid var(--ed-line); }
+dialog.editor .ed-section + .ed-section { margin-top: calc(-1 * var(--ed-gap)); }
+dialog.editor .ed-section summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 0;
+  font: 500 13px/1.6 var(--sans);
+  gap: 10px;
+}
+dialog.editor summary::-webkit-details-marker { display: none; }
+dialog.editor .ed-section summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-left: auto;
+}
+dialog.editor .ed-section summary svg { flex: none; width: 16px; height: 16px; color: var(--ed-muted); }
+dialog.editor .ed-section[open] summary svg { transform: rotate(180deg); }
+dialog.editor .ed-extra, dialog.editor .relation-picker { padding-bottom: 14px; }
+dialog.editor .relation-picker > div { gap: 6px; }
+dialog.editor .relation-picker button { margin-top: 7px; font-size: 12px; }
+dialog.editor .dialog-foot { border-top: 1px solid var(--ed-line); justify-content: flex-end; }
+dialog.editor .dialog-foot > :first-child { margin-right: auto; }
+dialog.editor .dialog-foot span { overflow: auto; max-height: 45px; color: var(--ed-accent); font-size: 13px; }
+dialog.editor .dialog-foot button { white-space: nowrap; padding: 9px 18px; font-size: 14px; }
+dialog.editor .dialog-foot .solid { background: #22221f; color: white; }
+dialog.editor .dialog-foot .solid:hover:not(:disabled) { background: var(--ed-accent); }
+@media (max-height:720px) {
+  dialog.editor { --ed-gap: 11px; }
+  dialog.editor .dialog-head, dialog.editor .dialog-foot { padding-block: 10px; }
+  dialog.editor .fields, dialog.editor .attachment { padding: 15px 20px; }
+  dialog.editor .fields input, dialog.editor .fields textarea { padding-block: 6px; }
+  dialog.editor .ed-section summary { padding: 10px 0; }
+  dialog.editor .tray button { width: 52px; height: 52px; }
+}

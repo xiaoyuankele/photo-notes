@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowUpRight,Plus,X,Search,Heart,Check,Database,User,ChevronRight,PenLine,Grid2X2,List,Layers,Columns2,FolderPlus,Images} from 'lucide-react'
+import {ArrowUpRight,Plus,X,Heart,Check,User,ChevronRight,PenLine,Grid2X2,List,Layers,Columns2,FolderPlus,Images,ArrowUpDown,ChevronDown} from 'lucide-react'
 import {api,type Entry,type Board,images,kinds} from './api'
 import Editor,{blank} from './Editor'
 import Picks from './Picks'
@@ -11,10 +11,10 @@ import {Gallery,Compare,Wall,WidthControl,type VisualActions} from './Visual'
 import {listenImages} from './attachments'
 import './style.css'
 import './library.css'
+import {Rail,Find,Popover,sectionIcons,screens} from './Shell'
+import './workspace.css'
 
 const labels:Record<string,string>={id:'编号',title:'题名',author:'作者',type:'类型',status:'状态',date:'日期',tags:'标签',note:'资料记录',practice:'练习',why:'个人笔记',related:'关联编号',url:'链接',checked:'核对日',evidenceUrl:'补充来源',license:'许可',platforms:'平台',favorite:'收藏'}
-const num=(n:number)=>String(n).padStart(2,'0')
-const group=['全部',...kinds,'我的收藏']
 type Props={actions:VisualActions;openArtist:(id:string)=>void;rows:Entry[];id:string;change:(id:string)=>void; save:(r:Entry)=>Promise<void>;edit:(r:Entry)=>void;useInShoot:(r:Entry)=>void}
 function Inspector({actions,openArtist,rows,id,change,save,edit,useInShoot}:Props){
   const row=rows.find(r=>r.id===id)!
@@ -79,7 +79,11 @@ function Inspector({actions,openArtist,rows,id,change,save,edit,useInShoot}:Prop
 
 function Studio(){
   const [rows,list]=useState<Entry[]>([])
-  const [tab,toggle]=useState('资料库')
+  const [tab,toggle]=useState(()=>screens.find(t=>t===localStorage.getItem('photo.view'))||'选片台')
+  const [small,fold]=useState(()=>localStorage.getItem('photo.rail')==='closed')
+  const [order,sort]=useState('收录顺序')
+  useEffect(()=>{localStorage.setItem('photo.rail',small?'closed':'open')},[small])
+  useEffect(()=>{localStorage.setItem('photo.view',tab)},[tab])
   const [cat,filter]=useState('全部')
   const [q,search]=useState('')
   const [id,inspect]=useState('')
@@ -89,9 +93,10 @@ function Studio(){
   const [fatal,error]=useState('')
   const [data,settings]=useState(false)
   const [dir,locate]=useState('')
-  const [grid,showGrid]=useState(false)
+  const [grid,showGrid]=useState(()=>localStorage.getItem("photo.grid")==="true")
+  useEffect(()=>{localStorage.setItem("photo.grid",String(grid))},[grid])
   const [limit,more]=useState(80)
-  const searchBox=useRef<HTMLInputElement>(null)
+  const scroller=useRef<HTMLDivElement>(null)
   const picks=tab==='选片台',mood=tab==='灵感板'
   const [visited,visit]=useState(false)
   const [scanLabel,reportScan]=useState('')
@@ -119,7 +124,14 @@ function Studio(){
     return saved
   },drop:async(key:string)=>{await api.deleteBoard(key);setBoards(prev=>prev.filter(v=>v.id!==key))}}
   function openArtist(key:string){
-    inspect('');toggle('资料库');chooseArtist(key);window.scrollTo(0,0)
+    inspect('');toggle('资料库');chooseArtist(key);scroller.current?.scrollTo(0,0)
+  }
+  function nav(t:string){
+    toggle(t);chooseArtist('');scroller.current?.scrollTo(0,0)
+    if(t==='资料库'&&tab==='资料库'){search('');filter('全部')}
+  }
+  function chooseCategory(name:string){
+    chooseArtist('');filter(name);search('');scroller.current?.scrollTo(0,0)
   }
   function create(keys:string[]=[]){
     const entry=blank()
@@ -153,9 +165,12 @@ function Studio(){
   },[message])
   useEffect(()=>{
     const fn=(e:KeyboardEvent)=>{
-      if(id||form||picks||document.querySelector("dialog[open]"))return
+      if(id||form||document.querySelector("dialog[open]"))return
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
+        e.preventDefault();document.querySelector<HTMLInputElement>(picks?'.picks .find-box input':'.center-panel .find-box input')?.select();return
+      }
+      if(picks)return
       if(e.key==='Escape')settings(false)
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();searchBox.current?.focus()}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();create()}
     }
     window.addEventListener('keydown',fn)
@@ -189,66 +204,75 @@ function Studio(){
     if(terms.some(a=>a.length===0))return []
     return [{r,matched:words.map((word,i)=>word+' → '+terms[i].join('、')).join('  /  ')}]
   })
+  if(order==='题名')hits.sort((a,b)=>a.r.title.localeCompare(b.r.title,'zh-CN'))
+  if(order==='作品日期')hits.sort((a,b)=>(b.r.date||'').localeCompare(a.r.date||''))
+  if(order==='收藏优先')hits.sort((a,b)=>Number(b.r.favorite==='1')-Number(a.r.favorite==='1'))
   const slice=hits.slice(0,limit)
   const open=(r:Entry)=>r.type==='作者'?openArtist(r.id):inspect(r.id)
   const activeBoard=boards.find(b=>b.id===boardId)??boards[0]
   return <>
-    <header className="mast">
-      <div className="brand"><i aria-hidden="true"/>摄影手记</div>
-      <nav>{['资料库','灵感板','选片台'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{toggle(t);chooseArtist('');window.scrollTo(0,0)}}>{t}{t==='选片台'&&scanLabel&&!picks&&<small className="scan-label">{scanLabel}</small>}</button>)}</nav>
-      <div className="actions">
-        <button disabled={!!scanLabel} onClick={()=>settings(true)} title={scanLabel?'扫描结束后可备份':'本地数据库、导入与备份'}><Database/>本地数据</button>
-        {!picks&&<button className="solid" onClick={()=>create()}><Plus/>收录资料</button>}
-      </div>
-    </header>
-    {(visited||picks)&&<div hidden={!picks}><Picks onReference={inspect} reportScan={reportScan}/></div>}
-    {!picks&&<div id={dropId} data-file-drop-target="">
-    {mood?<Boards {...ops} id={boardId} choose={chooseBoard} actions={actions} rows={rows} size={size} resize={resize}/>:
-    person?<Artist actions={actions} person={person} rows={rows} close={()=>chooseArtist('')} create={()=>create()} edit={()=>editor(person)} size={size} resize={resize}/>:
+    <div className={'workspace'+(small?' compact':'')}>
+    <Rail tab={tab} rows={rows} nav={nav} choose={chooseCategory} cat={cat} artist={person} profile={openArtist}
+      small={small} collapse={()=>fold(!small)} settings={()=>settings(true)} scan={scanLabel}/>
+    {(visited||picks)&&<div className="pick-panel" hidden={!picks}><Picks onReference={inspect} reportScan={reportScan}/></div>}
+    {!picks&&<div className="center-panel" id={dropId} data-file-drop-target="" ref={scroller}>
+    {mood?<Boards {...ops} id={boardId} choose={chooseBoard} actions={actions} rows={rows} size={size} resize={resize} create={()=>create()}/>:
+    person?<Artist key={person.id} actions={actions} person={person} rows={rows} close={()=>chooseArtist('')} create={()=>create()} edit={()=>editor(person)} size={size} resize={resize}/>:
     <main className="catalog">
-      <div className="hero">
-        <div><h1>资料库 <em>{num(hits.length)}</em></h1><p className="drop-note">拖入参考图或粘贴截图，直接收录一组作品</p></div>
-        <div className="search"><Search/><input type="search" aria-label="搜索资料" ref={searchBox} placeholder="搜索题名、作者、标签或笔记" value={q} onChange={e=>search(e.target.value)}/><kbd>Ctrl K</kbd></div>
+      <div className="work-head">
+        <h1>{cat==='全部'?'全部资料':cat}<em>{hits.length}</em></h1>
+        <Find placeholder="搜索题名、作者、标签或笔记" name="搜索资料" value={q} onChange={search}/>
+        <button className="solid" title="收录资料，或直接拖入图片（Ctrl + N）" onClick={()=>create()}><Plus/>收录资料</button>
       </div>
-      <div className="filters">
-        {group.map(k=><button key={k} aria-pressed={k===cat} onClick={()=>filter(k)}>{k==='我的收藏'&&<Heart/>}{k}</button>)}
+      <div className="view-line">
+        {small&&<Popover label="切换资料分类" caption={<>{cat==='全部'?'全部分类':cat}<ChevronDown/></>}>
+          {(['全部','我的收藏',...kinds] as const).map(name=><button data-dismiss key={name} aria-pressed={cat===name} onClick={()=>chooseCategory(name)}>{name}</button>)}
+        </Popover>}
+        <span className="muted-tip">拖入图片或粘贴截图收录</span>
         <div className="layout">
+          <Popover label="资料排序" caption={<><ArrowUpDown/>{order}</>}>
+            {['收录顺序','作品日期','题名','收藏优先'].map(t=><button key={t} aria-pressed={t===order} data-dismiss onClick={()=>sort(t)}>{t}</button>)}
+          </Popover>
           {grid&&<WidthControl size={size} resize={resize}/>}
-          <button className="icon" title="列表" aria-label="列表" aria-pressed={!grid} onClick={()=>showGrid(false)}><List/></button>
-          <button className="icon" title="封面视图" aria-label="封面视图" aria-pressed={grid} onClick={()=>showGrid(true)}><Grid2X2/></button>
+          <div className="switcher">
+            <button title="列表" aria-label="列表" aria-pressed={!grid} onClick={()=>showGrid(false)}><List/></button>
+            <button title="封面视图" aria-label="封面视图" aria-pressed={grid} onClick={()=>showGrid(true)}><Grid2X2/></button>
+          </div>
         </div>
       </div>
       {fatal?<div className="nothing" role="alert">资料读取失败　{fatal} <button onClick={load}>重试</button></div>:<>
       {grid?<Wall size={size} actions={{...actions,inspect:key=>open(rows.find(v=>v.id===key)!)}} rows={slice.map(h=>h.r)} matched={slice.map(h=>h.matched)}/>:
       <div className="records">
-        <div className="line th"><span>编号</span><span>题名</span><span>作者 / 项目</span><span>标签</span><span>年份</span><span>分组与对照</span></div>
-        {slice.map(({r,matched},i)=><div key={r.id} className="entry-row">
+        <div className="line th"><span></span><span>题名</span><span>作者 / 项目</span><span>标签</span><span>年份</span><span></span></div>
+        {slice.map(({r,matched})=>{
+          const Icon=sectionIcons[r.type]
+          return <div key={r.id} className="entry-row">
           <button className="line record" onClick={()=>open(r)}>
-            <span className="seq">{r.cover?<img src={'/covers/'+r.cover} alt=""/>:num(i+1)}</span>
-            <span className="title"><b>{r.title}</b>{r.favorite==='1'&&<Heart className="liked" size={14} fill="currentColor"/>}
+            <span className="seq" title={r.type}>{r.cover?<img src={'/covers/'+r.cover} alt=""/>:<Icon/>}</span>
+            <span className="title" title={r.title}><b>{r.title}</b>{r.favorite==='1'&&<Heart className="liked" size={14} fill="currentColor"/>}
               {images(r).length>1&&<i><Images/>{images(r).length}</i>}
               {matched&&<small>{matched}</small>}</span>
-            <span>{r.author}</span>
-            <span className="keywords">{r.tags.join(' · ')||'—'}</span><span className="year">{r.date?.slice(0,4)||'—'}</span>
+            <span title={r.author}>{r.author}</span>
+            <span className="keywords" title={r.tags.join(' · ')}>{r.tags.join(' · ')||'—'}</span><span className="year">{r.date?.slice(0,4)||'—'}</span>
           </button>
           <div className="quick-actions">
             <button className="icon" title="加入灵感板" aria-label={'分组 '+r.title} onClick={()=>assign(r)}><FolderPlus/></button>
             <button className="icon" title="加入对照" aria-label={'对照 '+r.title} aria-pressed={selected.includes(r.id)} onClick={()=>actions.select(r)}>{selected.includes(r.id)?<Check/>:<Columns2/>}</button>
           </div>
-        </div>)}
+        </div>})}
       </div>}
       {hits.length===0&&<div className="nothing"><Layers/><p>{q?'没有查到匹配的资料。':'这个分类里还没有资料。'}</p><button onClick={()=>{filter('全部');search('')}}>查看全部</button></div>}
       {hits.length>limit&&<button className="more" onClick={()=>more(limit+80)}>继续显示 · 还有 {hits.length-limit} 条</button>}
       </>}
-      <footer><span>摄影手记　/　0.4.1</span><button disabled={!!scanLabel} onClick={()=>settings(true)}><Database/>本地资料与备份</button></footer>
     </main>}
     </div>}
+    </div>
     {pair.length>0&&!picks&&<div className="compare-bar">
       {pair.map(r=><button key={r.id} title={'移除 '+r.title} onClick={()=>actions.select(r)}><span>{r.title}</span><X size={15}/></button>)}
       <button disabled={pair.length!==2} onClick={()=>compare(true)}>{pair.length===2?'并排对照':'再选一组'}<Columns2 size={17}/></button>
     </div>}
     {id&&!form&&rows.some(r=>r.id===id)&&<Inspector key={id} actions={actions} openArtist={openArtist} rows={rows} id={id} change={inspect} save={async r=>{await update(r)}} edit={editor}
-      useInShoot={r=>{localStorage.setItem('darkroom-ref',JSON.stringify({id:r.id,title:r.title,author:r.author}));window.dispatchEvent(new Event('darkroom-reference'));inspect('');toggle('选片台');window.scrollTo(0,0)}}/>}
+      useInShoot={r=>{localStorage.setItem('darkroom-ref',JSON.stringify({id:r.id,title:r.title,author:r.author}));window.dispatchEvent(new Event('darkroom-reference'));inspect('');nav('选片台')}}/>}
     {form&&<Editor initial={form} close={()=>editor(null)} all={rows} save={async r=>{
       const v=await update(r)
       if(!r.id&&mood&&activeBoard){
