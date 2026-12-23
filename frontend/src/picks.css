@@ -147,6 +147,46 @@
 .picks .ps-viewer .ps-hints { padding: 8px 0 12px; }
 .picks .ps-viewer .ps-hints span { overflow-wrap:anywhere;max-height:5em;overflow:auto; }
 .picks .ps-check {white-space:normal;color:var(--ps-red);font-size:13px;margin-top:4px}
+.picks .ps-title {margin:26px 0 18px}
+.picks .ps-title h1 {font-size:clamp(35px,3.5vw,56px)}
+.picks .ps-tools,.picks .ps-tools label,.picks .ps-card-info,.picks .ps-duo,.picks .ps-exif-row,.picks .ps-progress>div {display:flex;align-items:center;gap:12px}
+.picks .ps-tools {border-block:1px solid #ddd;gap:20px;padding:11px 0;font-size:14px;flex-wrap:wrap}
+.picks .ps-tools label {gap:5px}
+.picks .ps-tools select {cursor:pointer;max-width:155px}
+.picks .ps-tools label svg,.picks .ps-tools>button {color:var(--ps-mid)}
+.picks .ps-tools .ps-search {border-bottom:1px solid #aaa;padding:4px 0;margin-left:auto;max-width:320px;flex:1;min-width:158px;gap:7px}
+.ps-search input{flex:1;width:100%}
+.picks .ps-duo {gap:20px}
+.ps-duo input {width:100px;accent-color:#372d27;display:block;cursor:pointer}
+.picks .ps-duo-start {font-weight:600;font-size:14px}
+.picks .ps-card-info {justify-content:space-between;color:var(--ps-mid);font-variant-numeric:tabular-nums}
+.picks .pc-stars button {width:20px;height:25px;color:#82786e}
+.picks .pc-stars button[data-lit=true] {color:#c95e0f}
+.picks .pc-stars button svg {width:16px;height:16px}
+.picks .ps-params {font:12px/1.6 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ps-mid)}
+.picks .ps-hints>span:first-child {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picks .ps-hints>span:last-child {flex-shrink:0}
+.picks .ps-hints button {margin-left:9px;color:var(--ps-red)}
+.picks .ps-mat{position:relative;line-height:0}
+.picks .ps-unavailable{line-height:1.5}
+.picks .ps-pin,.picks .ps-pair{position:absolute;line-height:1;background:#161514c9;color:white}
+.picks .ps-pin{top:7px;right:7px;padding:6px;opacity:0}
+.picks .ps-mat:hover .ps-pin,.picks .ps-pin:focus-visible,.picks .ps-pin[aria-pressed=true]{opacity:1}
+.picks .ps-pin[aria-pressed=true],.picks .ps-pin:hover:not(:disabled){background:var(--ps-red);color:white}
+.picks .ps-pair{bottom:7px;left:7px;font:11px/1.45 var(--sans);padding:3px 6px}
+.picks .ps-viewer[open] {grid-template-rows:auto minmax(150px,1fr) auto auto auto}
+.picks .ps-exif-row {padding:10px 0;gap:20px;border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}
+.picks .ps-exif-row .pc-exif{flex:1}
+.picks .ps-exif-row button:not(.pc-stars button) {color:var(--ps-red)}
+.picks .ps-progress {margin:70px auto;width:min(600px,84%);font-size:15px}
+.picks .ps-progress b {font:600 22px var(--serif)}
+.picks .ps-progress div span {font-variant-numeric:tabular-nums}
+.picks .ps-progress button {margin-left:auto;color:var(--ps-red)}
+.picks .ps-progress progress {accent-color:#cf6519;display:block;width:100%;margin:14px 0;height:10px}
+.picks .ps-progress p {font-size:14px;color:var(--ps-mid)}
+.scan-label {color:#a4440c;font:12px var(--sans)}
+.picks .ps-message {font-size:13px;line-height:1.6;color:var(--ps-mid);padding:6px 0}
+@media(max-width:1100px){.picks .ps-tools{gap:10px}.picks .ps-duo{gap:10px}.picks .ps-toolbar{font-size:14px;gap:7px}.picks .ps-duo input{width:78px}}
 @media (max-width: 1000px) {
   .picks .ps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .picks .ps-marks button { padding-inline: 10px; }

@@ -1,82 +1,59 @@
 package photos
 
 import (
-	"database/sql"
-	"errors"
+	"context"
 	"fmt"
 )
 
-// The selected root may contain additional photos. Require every indexed
-// location and size to match, then check known picks and representative files
-// by content. Do not read the old root: it may be off-line or from an archive.
-func verifyRoot(tx *sql.Tx, s Session, files []entry) error {
-	var exists bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM photo_sessions WHERE id=?)", s.ID).Scan(&exists); err != nil {
-		return err
+// Verify a newly selected directory against existing picks and up to three
+// representative files. Never read the previous location during relocation.
+func verifyFile(ctx context.Context, dir string, f *entry, old *indexed) error {
+	if f.size != old.size {
+		return fmt.Errorf("原片 %s 大小不同，未更改原关联", f.path)
 	}
-	if !exists {
-		return errors.New("找不到需要重新定位的场次")
+	digest := old.digest
+	if digest == "" {
+		digest = old.anchor
 	}
-	available := make(map[string]entry, len(files))
-	for _, f := range files {
-		available[f.path] = f
-	}
-	rows, err := tx.Query(`SELECT i.path,i.bytes,COALESCE(h.digest,a.digest,'')
-		FROM photo_items i LEFT JOIN photo_pick_hashes h ON h.item_id=i.id
-		LEFT JOIN photo_anchors a ON a.item_id=i.id
-		WHERE i.session_id=?`, s.ID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var path, digest string
-		var size int64
-		if err := rows.Scan(&path, &size, &digest); err != nil {
-			return err
-		}
-		file, ok := available[path]
-		if !ok || file.size != size {
-			return fmt.Errorf("缺少 %s 或大小不同。请选取保留原有子目录和文件的场次根目录，未更改原关联", path)
-		}
-		if digest != "" {
-			newDigest, e := (source{dir: s.Path, relative: path, size: size, mtime: file.mtime}).digest()
-			if e != nil {
-				return fmt.Errorf("无法核对 %s，未更改原关联。%w", path, e)
-			}
-			if newDigest != digest {
-				return fmt.Errorf("%s 内容和原记录不同，未更改原关联", path)
-			}
-		}
-	}
-	return rows.Err()
-}
-
-// Keep a small set of content checks even for sessions with no picks.
-// A failed read must not prevent ordinary scanning of accessible metadata.
-func updateAnchors(tx *sql.Tx, s Session, files []entry) error {
-	if len(files) == 0 {
+	if digest == "" {
 		return nil
 	}
-	if _, err := tx.Exec(`DELETE FROM photo_anchors WHERE item_id IN
-		(SELECT id FROM photo_items WHERE session_id=?)`, s.ID); err != nil {
-		return err
+	hash, err := f.source(dir).digest(ctx)
+	if err != nil {
+		return fmt.Errorf("无法核对 %s，未更改原关联。%w", f.path, err)
 	}
-	last := -1
-	for _, i := range []int{0, len(files) / 2, len(files) - 1} {
-		if i == last {
-			continue
-		}
-		last = i
-		file := files[i]
-		digest, err := (source{dir: s.Path, relative: file.path, size: file.size, mtime: file.mtime}).digest()
-		if err != nil {
-			continue
-		}
-		id := locationID(s.ID + "/" + file.path)
-		if _, err := tx.Exec("INSERT INTO photo_anchors(item_id,digest) VALUES(?,?)", id, digest); err != nil {
-			return err
-		}
+	if hash != digest {
+		return fmt.Errorf("%s 内容和原记录不同，未更改原关联", f.path)
 	}
+	f.hash = hash
 	return nil
+}
+
+// Sample only the first, middle and final files. Reuse unchanged hashes on
+// routine rescans, but never trust them in place of reading a relocated file.
+func anchors(ctx context.Context, dir string, files []entry) map[string]string {
+	result := map[string]string{}
+	if len(files) == 0 {
+		return result
+	}
+	for _, idx := range []int{0, len(files) / 2, len(files) - 1} {
+		f := &files[idx]
+		if _, ok := result[f.id]; ok {
+			continue
+		}
+		hash := f.hash
+		if hash == "" && f.unchanged() && !f.old.missing {
+			hash = f.old.anchor
+			if hash == "" {
+				hash = f.old.digest
+			}
+		}
+		if hash == "" {
+			hash, _ = f.source(dir).digest(ctx)
+		}
+		if hash != "" {
+			result[f.id] = hash
+		}
+	}
+	return result
 }

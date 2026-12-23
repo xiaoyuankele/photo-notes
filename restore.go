@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"photo.local/notes/internal/catalog"
+	"photo.local/notes/internal/photos"
 )
 
 // The running process keeps its open database. On confirmation, a small
@@ -328,14 +329,14 @@ func copyDatabase(db *sql.DB, input string) error {
 	if _, e = tx.Exec("DELETE FROM main.catalog_records"); e != nil {
 		return e
 	}
-	for _, table := range []string{"catalog_records", "photo_sessions", "photo_items", "session_refs", "photo_pick_history", "photo_pick_hashes", "photo_anchors", "boards"} {
+	for _, table := range []string{"catalog_records", "photo_sessions", "photo_items", "session_refs", "photo_pick_history", "photo_pick_hashes", "photo_anchors", "boards", "photo_metadata", "photo_ratings", "photo_rating_history"} {
 		var exists bool
 		if e = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM incoming.sqlite_schema WHERE type='table' AND name=?)", table).Scan(&exists); e != nil {
 			return e
 		}
 		if !exists {
 			switch table {
-			case "boards", "photo_anchors", "photo_pick_hashes", "photo_pick_history":
+			case "boards", "photo_anchors", "photo_pick_hashes", "photo_pick_history", "photo_metadata", "photo_ratings", "photo_rating_history":
 				continue
 			default:
 				return errors.New("备份数据库缺少必要的表")
@@ -353,6 +354,9 @@ func copyDatabase(db *sql.DB, input string) error {
 }
 
 func validateRestored(db *sql.DB, covers map[string]bool, stats *RestorePreview) error {
+	if e := photos.ValidateMetadata(db); e != nil {
+		return e
+	}
 	if e := catalog.ValidateBoards(db); e != nil {
 		return e
 	}

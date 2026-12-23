@@ -35,6 +35,7 @@ type Studio struct {
 	app     *application.App
 	window  *application.WebviewWindow
 	restore restoreState
+	scanner scanController
 	stage   string
 }
 
@@ -90,16 +91,19 @@ func openStudio(dir string) (*Studio, error) {
 	if _, err = db.Exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;"); err != nil {
 		return nil, err
 	}
-	// Make a portable copy before introducing the 0.3 schema. A new, empty
+	// Make a portable copy before introducing new tables. A new, empty
 	// database (including a restore target) doesn't need an upgrade archive.
-	var oldVersion bool
-	err = db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_records')
-	 AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards')`).Scan(&oldVersion)
+	var oldVersion string
+	err = db.QueryRow(`SELECT CASE
+	  WHEN NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='catalog_records') THEN ''
+	  WHEN NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='boards') THEN '0.2'
+	  WHEN NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='photo_metadata') THEN '0.3'
+	  ELSE '' END`).Scan(&oldVersion)
 	if err != nil {
 		return nil, err
 	}
-	if oldVersion {
-		name := "升级前-0.2-" + time.Now().Format("20060102-150405") + "-" + rand.Text()[:8] + ".zip"
+	if oldVersion != "" {
+		name := "升级前-" + oldVersion + "-" + time.Now().Format("20060102-150405") + "-" + rand.Text()[:8] + ".zip"
 		previous := &Studio{db: db, data: dir}
 		if _, err = previous.snapshot(filepath.Join(dir, name)); err != nil {
 			return nil, fmt.Errorf("升级前备份失败，尚未升级资料库。%w", err)
@@ -181,7 +185,7 @@ func start() error {
 		Assets:     application.AssetOptions{Handler: application.BundledAssetFileServer(content), Middleware: s.assets, DisableLogging: true},
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(path, "webview")},
-		OnShutdown: func() { s.restore.cleanup(); s.db.Close(); os.RemoveAll(s.stage) },
+		OnShutdown: func() { s.scanner.stop(); s.restore.cleanup(); s.db.Close(); os.RemoveAll(s.stage) },
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: "studio.darkroom.notes.v02", OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 			if s.window != nil {
 				s.window.Restore()

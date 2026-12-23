@@ -24,5 +24,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Dependency notices failed' }
 python -X utf8 tools/notices.py --tags production --check
 if ($LASTEXITCODE -ne 0) { throw 'Dependency notices could not be verified' }
 Copy-Item -LiteralPath 'docs/桌面版上手.md' -Destination 'release/使用说明.md' -Force
-Compress-Archive -LiteralPath 'release/摄影手记.exe','release/使用说明.md','release/THIRD-PARTY-NOTICES.txt' -DestinationPath 'release/摄影手记-0.3.1-Windows-x64.zip' -Force
+Compress-Archive -LiteralPath 'release/摄影手记.exe','release/使用说明.md','release/THIRD-PARTY-NOTICES.txt' -DestinationPath 'release/摄影手记-0.4.0-Windows-x64.zip' -Force
 Get-ChildItem -LiteralPath release | Select-Object Name,Length

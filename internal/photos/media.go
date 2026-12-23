@@ -2,6 +2,7 @@ package photos
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -26,9 +27,9 @@ var (
 	previewLocks [64]sync.Mutex
 )
 
-func imageInfo(f *os.File) (image.Config, string, error) {
-	cfg, format, err := image.DecodeConfig(f)
-	if err != nil || (format != "jpeg" && format != "png") {
+func imageInfo(f io.ReadSeeker) (image.Config, string, error) {
+	cfg, format, err := image.DecodeConfig(io.LimitReader(f, 4<<20))
+	if err != nil || !saneDimensions(cfg) || (format != "jpeg" && format != "png") {
 		return image.Config{}, "", errors.New("无法读取 JPEG 或 PNG 图像")
 	}
 	_, err = f.Seek(0, io.SeekStart)
@@ -62,20 +63,16 @@ func makeSizedPreview(src, dest string, size int) error {
 	return writePreview(f, dest, size)
 }
 
-func writeThumb(f *os.File, dest string) error {
+func writeThumb(f io.ReadSeeker, dest string) error {
 	return writePreview(f, dest, 700)
 }
 
-func writePreview(f *os.File, dest string, size int) error {
+func writePreview(f io.ReadSeeker, dest string, size int) error {
 	decoders <- struct{}{}
 	defer func() { <-decoders }()
-	cfg, _, err := imageInfo(f)
+	_, _, err := imageInfo(f)
 	if err != nil {
 		return err
-	}
-	// Bound memory before decoding the full image, especially for 16-bit PNG.
-	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 120_000_000/cfg.Height {
-		return errors.New("图片尺寸超过缩略图解码上限")
 	}
 	src, err := imaging.Decode(f, imaging.AutoOrientation(true))
 	if err != nil {
@@ -137,7 +134,15 @@ func (s source) open() (*os.File, error) {
 	return root.Open(name)
 }
 
-func (s source) thumb(cacheDir, id string, shard byte) (*os.File, error) {
+func (s source) image(ctx context.Context, f *os.File) io.ReadSeeker {
+	if isRaw(s.relative) {
+		_, preview := inspectRaw(ctx, f)
+		return preview
+	}
+	return f
+}
+
+func (s source) thumb(ctx context.Context, cacheDir, id string, shard byte) (*os.File, error) {
 	if cacheDir == "" {
 		return nil, fs.ErrInvalid
 	}
@@ -153,7 +158,11 @@ func (s source) thumb(cacheDir, id string, shard byte) (*os.File, error) {
 			return nil, err
 		}
 		defer src.Close()
-		if err := writeThumb(src, path); err != nil {
+		view := s.image(ctx, src)
+		if view == nil {
+			return nil, fs.ErrNotExist
+		}
+		if err := writeThumb(view, path); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
@@ -200,7 +209,7 @@ func Serve(db *sql.DB, cacheDir string, w http.ResponseWriter, r *http.Request) 
 	}
 	var f *os.File
 	if parts[3] == "thumb" {
-		f, err = s.thumb(cacheDir, id, key[0])
+		f, err = s.thumb(r.Context(), cacheDir, id, key[0])
 	} else {
 		f, err = s.open()
 	}
@@ -214,7 +223,15 @@ func Serve(db *sql.DB, cacheDir string, w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	_, mime, err := imageInfo(f)
+	var view io.ReadSeeker = f
+	if parts[3] == "full" {
+		view = s.image(r.Context(), f)
+		if view == nil {
+			http.Error(w, "找不到可读的 RAW 内嵌预览", http.StatusUnsupportedMediaType)
+			return
+		}
+	}
+	_, mime, err := imageInfo(view)
 	if err != nil {
 		http.Error(w, "无法预览图片", http.StatusUnsupportedMediaType)
 		return
@@ -223,5 +240,5 @@ func Serve(db *sql.DB, cacheDir string, w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", fmt.Sprintf(`"%s-%d-%d"`, id, info.Size(), info.ModTime().UnixNano()))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	http.ServeContent(w, r, "", info.ModTime(), view)
 }

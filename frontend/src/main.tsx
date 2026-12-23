@@ -93,6 +93,9 @@ function Studio(){
   const [limit,more]=useState(80)
   const searchBox=useRef<HTMLInputElement>(null)
   const picks=tab==='选片台',mood=tab==='灵感板'
+  const [visited,visit]=useState(false)
+  const [scanLabel,reportScan]=useState('')
+  useEffect(()=>{if(picks)visit(true)},[picks])
   const [boards,setBoards]=useState<Board[]>([])
   const [boardId,chooseBoard]=useState('')
   const [artistId,chooseArtist]=useState('')
@@ -192,13 +195,14 @@ function Studio(){
   return <>
     <header className="mast">
       <div className="brand"><i aria-hidden="true"/>摄影手记</div>
-      <nav>{['资料库','灵感板','选片台'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{toggle(t);chooseArtist('');window.scrollTo(0,0)}}>{t}</button>)}</nav>
+      <nav>{['资料库','灵感板','选片台'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{toggle(t);chooseArtist('');window.scrollTo(0,0)}}>{t}{t==='选片台'&&scanLabel&&!picks&&<small className="scan-label">{scanLabel}</small>}</button>)}</nav>
       <div className="actions">
-        <button onClick={()=>settings(true)} title="本地数据库、导入与备份"><Database/>本地数据</button>
+        <button disabled={!!scanLabel} onClick={()=>settings(true)} title={scanLabel?'扫描结束后可备份':'本地数据库、导入与备份'}><Database/>本地数据</button>
         {!picks&&<button className="solid" onClick={()=>create()}><Plus/>收录资料</button>}
       </div>
     </header>
-    {picks?<Picks onReference={inspect}/>:<div id={dropId} data-file-drop-target="">
+    {(visited||picks)&&<div hidden={!picks}><Picks onReference={inspect} reportScan={reportScan}/></div>}
+    {!picks&&<div id={dropId} data-file-drop-target="">
     {mood?<Boards {...ops} id={boardId} choose={chooseBoard} actions={actions} rows={rows} size={size} resize={resize}/>:
     person?<Artist actions={actions} person={person} rows={rows} close={()=>chooseArtist('')} create={()=>create()} edit={()=>editor(person)} size={size} resize={resize}/>:
     <main className="catalog">
@@ -236,7 +240,7 @@ function Studio(){
       {hits.length===0&&<div className="nothing"><Layers/><p>{q?'没有查到匹配的资料。':'这个分类里还没有资料。'}</p><button onClick={()=>{filter('全部');search('')}}>查看全部</button></div>}
       {hits.length>limit&&<button className="more" onClick={()=>more(limit+80)}>继续显示 · 还有 {hits.length-limit} 条</button>}
       </>}
-      <footer><span>摄影手记　/　0.3.1</span><button onClick={()=>settings(true)}><Database/>本地资料与备份</button></footer>
+      <footer><span>摄影手记　/　0.4.0</span><button disabled={!!scanLabel} onClick={()=>settings(true)}><Database/>本地资料与备份</button></footer>
     </main>}
     </div>}
     {pair.length>0&&!picks&&<div className="compare-bar">

@@ -52,9 +52,9 @@ func main() {
 	check(err)
 	check(rs.SetIcon(winres.ID(3), icon))
 	rs.SetManifest(winres.AppManifest{Description: "摄影手记", DPIAwareness: winres.DPIPerMonitorV2, Compatibility: winres.Win10AndAbove, LongPathAware: true, UseCommonControlsV6: true})
-	number := [4]uint16{0, 3, 1, 0}
+	number := [4]uint16{0, 4, 0, 0}
 	ver := version.Info{FileVersion: number, ProductVersion: number}
-	for k, v := range map[string]string{version.ProductName: "摄影手记", version.FileDescription: "摄影手记 · 摄影资料与直出选片", version.FileVersion: "0.3.1", version.ProductVersion: "0.3.1", version.OriginalFilename: "摄影手记.exe"} {
+	for k, v := range map[string]string{version.ProductName: "摄影手记", version.FileDescription: "摄影手记 · 摄影资料与直出选片", version.FileVersion: "0.4.0", version.ProductVersion: "0.4.0", version.OriginalFilename: "摄影手记.exe"} {
 		check(ver.Set(0x804, k, v))
 	}
 	rs.SetVersionInfo(ver)

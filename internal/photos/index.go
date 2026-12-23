@@ -2,17 +2,15 @@
 package photos
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 )
 
 type Session struct {
@@ -25,6 +23,12 @@ type Session struct {
 }
 
 type Item struct {
+	Metadata
+	Stars          int    `json:"stars"`
+	PreviousStars  int    `json:"previousStars"`
+	Raw            bool   `json:"raw"`
+	Companion      string `json:"companion"`
+	Missing        bool   `json:"missing"`
 	ID             string `json:"id"`
 	Path           string `json:"path"`
 	Bytes          int64  `json:"bytes"`
@@ -60,7 +64,18 @@ func Init(db *sql.DB) error {
 			bytes INTEGER NOT NULL, mtime INTEGER NOT NULL, digest TEXT NOT NULL,
 			mark TEXT NOT NULL, reason TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 1
 		);
-		CREATE INDEX IF NOT EXISTS photo_history_by_item ON photo_pick_history(item_id,revision);`)
+		CREATE INDEX IF NOT EXISTS photo_history_by_item ON photo_pick_history(item_id,revision);
+		CREATE INDEX IF NOT EXISTS photo_items_by_name ON photo_items(session_id,path COLLATE NOCASE,path);
+		CREATE TABLE IF NOT EXISTS photo_metadata (
+			item_id TEXT PRIMARY KEY REFERENCES photo_items(id), body TEXT NOT NULL,
+			missing INTEGER NOT NULL DEFAULT 0 CHECK(missing IN(0,1)), companion TEXT NOT NULL DEFAULT ''
+		);
+		CREATE TABLE IF NOT EXISTS photo_ratings (
+			item_id TEXT PRIMARY KEY REFERENCES photo_items(id), stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5)
+		);
+		CREATE TABLE IF NOT EXISTS photo_rating_history (
+			revision INTEGER PRIMARY KEY REFERENCES photo_pick_history(revision), stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5)
+		);`)
 	return err
 }
 
@@ -75,7 +90,7 @@ func supported(path string) bool {
 	case ".jpg", ".jpeg", ".png":
 		return true
 	}
-	return false
+	return isRaw(path)
 }
 
 func directory(dir string) (string, error) {
@@ -97,146 +112,6 @@ func directory(dir string) (string, error) {
 		return "", errors.New("请选择实际目录，不能选择文件、链接或联接")
 	}
 	return filepath.EvalSymlinks(abs)
-}
-
-// Scan collects metadata before taking the database connection. A failed scan
-// leaves the previous index intact. Missing files keep their notes and previews.
-func Scan(db *sql.DB, dir string) (Session, error) {
-	return scan(db, dir, "", false)
-}
-
-func Rescan(db *sql.DB, id string) (Session, error) {
-	var dir string
-	err := db.QueryRow(`SELECT path FROM photo_sessions s WHERE id=?
-	    AND NOT EXISTS (SELECT 1 FROM photo_unlinked WHERE session_id=s.id)`, id).Scan(&dir)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Session{}, errors.New("请先重新定位原片文件夹")
-	}
-	if err != nil {
-		return Session{}, err
-	}
-	return scan(db, dir, id, false)
-}
-
-// Relocate verifies a user-selected root and switches only the database reference.
-func Relocate(db *sql.DB, id, dir string) (Session, error) {
-	if id == "" {
-		return Session{}, errors.New("请选择需要重新定位的场次")
-	}
-	return scan(db, dir, id, true)
-}
-
-type entry struct {
-	path        string
-	size, mtime int64
-}
-
-func scan(db *sql.DB, dir, id string, relocate bool) (Session, error) {
-	path, err := directory(dir)
-	if err != nil {
-		return Session{}, err
-	}
-	s := Session{ID: id, Path: path, Name: filepath.Base(path)}
-	root, err := os.OpenRoot(path)
-	if err != nil {
-		return Session{}, err
-	}
-	defer root.Close()
-	var files []entry
-	err = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		// Go 1.26 treats Windows directory junctions as non-directories.
-		if !d.Type().IsRegular() || !supported(path) {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		if info.Mode().IsRegular() {
-			files = append(files, entry{path, info.Size(), info.ModTime().UnixNano()})
-		}
-		return nil
-	})
-	if err != nil {
-		return Session{}, err
-	}
-
-	tx, err := db.Begin()
-	if err != nil {
-		return Session{}, err
-	}
-	defer tx.Rollback()
-	var owner string
-	err = tx.QueryRow("SELECT id FROM photo_sessions WHERE path=?", path).Scan(&owner)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Session{}, err
-	}
-	if s.ID == "" {
-		s.ID = owner
-	}
-	if owner != "" && owner != s.ID {
-		return Session{}, errors.New("这个目录已有其他场次，请切换场次核对")
-	}
-	if s.ID == "" {
-		s.ID = locationID(rand.Text())
-	} else if relocate {
-		if err := verifyRoot(tx, s, files); err != nil {
-			return Session{}, err
-		}
-		if _, err = tx.Exec("DELETE FROM photo_unlinked WHERE session_id=?", s.ID); err != nil {
-			return Session{}, err
-		}
-	} else {
-		var unlinked bool
-		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM photo_unlinked WHERE session_id=?)", s.ID).Scan(&unlinked); err != nil {
-			return Session{}, err
-		}
-		if unlinked || owner != s.ID {
-			return Session{}, errors.New("请在原场次中重新定位文件夹")
-		}
-	}
-	_, err = tx.Exec(`INSERT INTO photo_sessions(id,path,scanned) VALUES(?,?,?)
-		ON CONFLICT(id) DO UPDATE SET path=excluded.path,scanned=excluded.scanned`, s.ID, path, time.Now().UnixNano())
-	if err != nil {
-		return Session{}, err
-	}
-	previous, err := pickedFiles(tx, s.ID)
-	if err != nil {
-		return Session{}, err
-	}
-	stmt, err := tx.Prepare(`INSERT INTO photo_items(id,session_id,path,bytes,mtime) VALUES(?,?,?,?,?)
-		ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes, mtime=excluded.mtime`)
-	if err != nil {
-		return Session{}, err
-	}
-	defer stmt.Close()
-	for _, file := range files {
-		id := locationID(s.ID + "/" + file.path)
-		if old, ok := previous[id]; ok {
-			current := source{dir: s.Path, relative: file.path, size: file.size, mtime: file.mtime}
-			if old.needsReview(current) {
-				if err := archivePick(tx, id, old.digest); err != nil {
-					return Session{}, err
-				}
-			}
-		}
-		if _, err := stmt.Exec(id, s.ID, file.path, file.size, file.mtime); err != nil {
-			return Session{}, err
-		}
-	}
-	if err = updateAnchors(tx, s, files); err != nil {
-		return Session{}, err
-	}
-	if err = tx.QueryRow("SELECT COUNT(*) FROM photo_items WHERE session_id=?", s.ID).Scan(&s.Count); err != nil {
-		return Session{}, err
-	}
-	if err = tx.Commit(); err != nil {
-		return Session{}, err
-	}
-	return s, nil
 }
 
 func Sessions(db *sql.DB) ([]Session, error) {
@@ -272,11 +147,33 @@ func Sessions(db *sql.DB) ([]Session, error) {
 }
 
 func List(db *sql.DB, sessionID string) ([]Item, error) {
-	rows, err := db.Query(`SELECT i.id,i.path,i.bytes,i.mark,i.reason,
-			COALESCE(h.pending,0),COALESCE(h.mark,''),COALESCE(h.reason,'')
-		FROM photo_items i LEFT JOIN photo_pick_history h ON h.revision=(
-			SELECT MAX(revision) FROM photo_pick_history WHERE item_id=i.id)
-		WHERE i.session_id=? ORDER BY i.path COLLATE NOCASE, i.path`, sessionID)
+	return page(db, sessionID, 0, -1)
+}
+
+// ListPage returns a stable page ordered by relative path, including offline
+// records. Both companion paths are stored so pairs need not share a page.
+func ListPage(db *sql.DB, sessionID string, offset, limit int) ([]Item, error) {
+	if offset < 0 || limit < 1 {
+		return nil, errors.New("照片分页参数无效")
+	}
+	return page(db, sessionID, offset, limit)
+}
+
+func page(db *sql.DB, sessionID string, offset, limit int) ([]Item, error) {
+	rows, err := db.Query(`WITH page AS (
+        SELECT id,path,bytes,mark,reason FROM photo_items WHERE session_id=?
+        ORDER BY path COLLATE NOCASE,path LIMIT ? OFFSET ?
+    )
+    SELECT i.id,i.path,i.bytes,i.mark,i.reason,
+        COALESCE(h.pending,0), COALESCE(h.mark,''), COALESCE(h.reason,''),
+        COALESCE(s.stars,0), COALESCE(p.stars,0),
+        COALESCE(m.body,'{}'), COALESCE(m.missing,0), COALESCE(m.companion,'')
+    FROM page i LEFT JOIN photo_pick_history h ON h.revision=(
+        SELECT MAX(revision) FROM photo_pick_history WHERE item_id=i.id)
+    LEFT JOIN photo_metadata m ON m.item_id=i.id
+    LEFT JOIN photo_ratings s ON s.item_id=i.id
+    LEFT JOIN photo_rating_history p ON p.revision=h.revision
+    ORDER BY i.path COLLATE NOCASE,i.path`, sessionID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -284,11 +181,66 @@ func List(db *sql.DB, sessionID string) ([]Item, error) {
 	items := []Item{}
 	for rows.Next() {
 		var item Item
+		var meta []byte
 		if err := rows.Scan(&item.ID, &item.Path, &item.Bytes, &item.Mark, &item.Reason,
-			&item.Changed, &item.PreviousMark, &item.PreviousReason); err != nil {
+			&item.Changed, &item.PreviousMark, &item.PreviousReason, &item.Stars, &item.PreviousStars,
+			&meta, &item.Missing, &item.Companion); err != nil {
 			return nil, err
 		}
+		if err := json.Unmarshal(meta, &item.Metadata); err != nil {
+			return nil, err
+		}
+		item.Raw = isRaw(item.Path)
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// ValidateMetadata is for untrusted backup imports, before the new workspace
+// becomes active. No access to the original directories is required.
+func ValidateMetadata(db *sql.DB) error {
+	// SQLite INTEGER affinity alone still accepts fractional REAL values;
+	// those would prevent scanning the field into a Go int after restore.
+	var invalid bool
+	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM photo_ratings WHERE typeof(stars)!='integer' OR stars NOT BETWEEN 1 AND 5)
+	   OR EXISTS(SELECT 1 FROM photo_rating_history WHERE typeof(stars)!='integer' OR stars NOT BETWEEN 1 AND 5)`).Scan(&invalid)
+	if err != nil {
+		return err
+	}
+	if invalid {
+		return errors.New("备份中存在无效照片星级")
+	}
+	rows, err := db.Query(`SELECT i.path,m.body,m.missing,m.companion,
+        COALESCE(other.companion,''),COALESCE(other.missing,1)
+        FROM photo_metadata m JOIN photo_items i ON i.id=m.item_id
+        LEFT JOIN photo_items j ON j.session_id=i.session_id AND j.path=m.companion
+        LEFT JOIN photo_metadata other ON other.item_id=j.id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var path, body, companion, back string
+		var missing, otherMissing bool
+		if err := rows.Scan(&path, &body, &missing, &companion, &back, &otherMissing); err != nil {
+			return err
+		}
+		var meta Metadata
+		decoder := json.NewDecoder(strings.NewReader(body))
+		decoder.DisallowUnknownFields()
+		if len(body) > 1<<20 || !json.Valid([]byte(body)) || decoder.Decode(&meta) != nil {
+			return errors.New("备份中照片元数据格式无效")
+		}
+		switch meta.Preview {
+		case "image", "embedded", "none", "invalid":
+		default:
+			if !missing || body != "{}" {
+				return errors.New("备份中含未知预览类型")
+			}
+		}
+		if companion != "" && (missing || otherMissing || back != path || !isPair(path, companion)) {
+			return errors.New("备份中 RAW 与 JPEG 关联无效")
+		}
+	}
+	return rows.Err()
 }

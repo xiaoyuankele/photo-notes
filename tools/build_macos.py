@@ -8,13 +8,13 @@ import sys
 
 from notices import ROOT, go_notices, npm_notices
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 TAGS = 'production,purego'
 APP = '摄影手记.app/Contents/'
 PLIST = dict(
     CFBundleName='摄影手记', CFBundleDisplayName='摄影手记', CFBundleExecutable='PhotoNotes',
     CFBundleIdentifier='studio.photo.notes', CFBundleInfoDictionaryVersion='6.0',
-    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='4',
+    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='5',
     NSHighResolutionCapable=True, NSPrincipalClass='NSApplication',
 )
 
@@ -43,7 +43,7 @@ def build(arch, label):
            '仅建议在独立测试环境验证。若系统不接受该包，请等待本机签名版本。\n'
            '解压后应用为 摄影手记.app。数据默认在 ~/Library/Application Support/PhotoNotes。\n'
            '本机独立保存，和 Windows 不自动同步。通过本地数据菜单交换资料库 JSON。图库路径和封面不随 JSON 迁移。\n'
-           '当前支持 JPEG、PNG。选片按 1、2、3 对应入选、备选、暂缓，0 重置。\n')
+           'JPEG、PNG 和部分 RAW 内嵌预览。C 双图对照，Shift + 1–5 评级，1–3 选片，0 重置。\n')
     with ZipFile(archive,'w') as z:
         add(z,APP+'Info.plist',plistlib.dumps(PLIST))
         add(z,APP+'MacOS/PhotoNotes',data,True)

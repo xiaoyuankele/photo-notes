@@ -32,7 +32,7 @@ export function DataDialog({dir,close,busy,run}:{dir:string;close:()=>void;busy:
         <p>仅恢复自己的可信备份。保留原有选片，恢复后需要重新定位照片文件夹。请核对上述数量。</p>
         <div className="inline"><button disabled={saving} onClick={exit}>取消恢复</button><button disabled={saving} className="solid" onClick={restore}>{saving?'正在处理…':'确认恢复'}</button></div></>:
       <><h3>当前工作区</h3><code>{dir}</code>
-        <p>首次从 0.2 升级时，软件会在原数据目录保存一份「升级前-0.2」备份。</p>
+        <p>从 0.2 或 0.3 升级时，原数据目录内会生成一份「升级前」备份。</p>
         <h3>资料迁移</h3><p>用 JSON 交换资料文字和网址。导入会保留已编辑的同编号记录。图片、分组和选片请使用工作区备份。</p>
         <div className="inline"><button disabled={busy||saving} onClick={()=>{close();void run('import')}}><Upload/>导入资料</button>
         <button disabled={busy||saving} onClick={()=>{close();void run('export')}}><Download/>导出资料</button></div>

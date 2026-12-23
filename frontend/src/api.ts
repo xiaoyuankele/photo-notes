@@ -10,7 +10,13 @@ export type Board={id:string;name:string;parent:string;entries:string[]}
 export type RestorePreview={token:string;records:number;sessions:number;photos:number;covers:number;boards:number}
 export type Session={id:string;name:string;path:string;count:number;offline:boolean;unlinked?:boolean}
 export const images=(r:Entry)=>r.images?.length?r.images:r.cover?[r.cover]:[]
-export type Item={id:string;path:string;bytes:number;mark:string;reason:string;changed?:boolean;previousMark?:string;previousReason?:string}
+export type Item={
+  id:string;path:string;bytes:number;mark:string;reason:string;stars:number
+  captured:string;camera:string;lens:string;focal:string;aperture:string;shutter:string;iso:string
+  raw:boolean;companion:string;missing:boolean;preview:string
+  changed?:boolean;previousMark?:string;previousReason?:string;previousStars?:number
+}
+export type ScanState={token:string;phase:string;done:number;total:number;updated:number;reused:number;running:boolean;cancelled:boolean;error:string;session?:Session}
 type Report={added:number;updated:number;skipped:number;conflicts:string[]}
 const invoke=<T,>(method:string,...args:unknown[]):Promise<T> => Call.ByName('main.Studio.'+method,...args) as Promise<T>
 export const api={
@@ -26,6 +32,9 @@ export const api={
   confirmRestore:(token:string)=>invoke<string>('ConfirmRestore',token),
   cancelRestore:(token:string)=>invoke<void>('CancelRestore',token),
   relocate:(id:string)=>invoke<Session|null>('Relocate',id),
+  startScan:(action:string,id:string)=>invoke<ScanState|null>('StartScan',action,id),
+  scanState:()=>invoke<ScanState>('ScanState'),
+  cancelScan:(token:string)=>invoke<void>('CancelScan',token),
   source:(id:string,extra:boolean)=>invoke<void>('Source',id,extra),
   importLibrary:()=>invoke<Report|null>('ImportLibrary'),
   exportLibrary:()=>invoke<string>('ExportLibrary'),
@@ -35,7 +44,9 @@ export const api={
   chooseFolder:()=>invoke<Session|null>('ChooseFolder'),
   rescan:(id:string)=>invoke<Session>('Rescan',id),
   photos:(id:string)=>invoke<Item[]>('Photos',id),
+  photoPage:(id:string,offset:number,limit:number)=>invoke<Item[]>('PhotoPage',id,offset,limit),
   setPick:(id:string,mark:string,reason:string)=>invoke<void>('SetPick',id,mark,reason),
+  review:(id:string,mark:string,reason:string,stars:number)=>invoke<void>('Review',id,mark,reason,stars),
   exportPicks:(id:string)=>invoke<string>('ExportPicks',id),
   info:()=>invoke<string>('Info'),
   backup:()=>invoke<string>('Backup'),
