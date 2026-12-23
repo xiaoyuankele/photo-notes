@@ -31,9 +31,10 @@ type Props = {
 }
 type View = { x: number; y: number; pixel: boolean; zoom: number }
 type Size = { w: number; h: number }
-const fit: View = { x: .5, y: .5, pixel: false, zoom: 1 }
+export const fit: View = { x: .5, y: .5, pixel: false, zoom: 1 }
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), hi)
 const validZoom = (v: View, n: number) => clamp(n, v.pixel ? 1 / 32 : 1, v.pixel ? 8 : 32)
+export const scaledView = (view: View, factor: number) => ({ ...view, zoom: validZoom(view, view.zoom * factor) })
 
 // Share the point of interest in image coordinates, not a CSS translation.
 // Each pane independently fits its aspect ratio and clamps at the image edge.
@@ -58,17 +59,19 @@ function stageMessage(item: Item) {
 
 type FrameProps = {
   item: Item
+  version?: {src: string; label: string}
   view: View
   setView: React.Dispatch<React.SetStateAction<View>>
 }
 
-function Frame({ item, view, setView }: FrameProps) {
+export function Frame({ item, version, view, setView }: FrameProps) {
   const root = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<Size>({ w: 0, h: 0 })
   const [natural, setNatural] = useState<Size>()
   const [failed, setFailed] = useState(false)
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
-  const message = stageMessage(item) || (failed ? '无法显示大图，请检查原片位置和文件格式' : '')
+  const message = version ? (failed ? '无法读取成片，请检查版本文件' : '')
+    : stageMessage(item) || (failed ? '无法显示大图，请检查原片位置和文件格式' : '')
 
   useLayoutEffect(() => {
     const el = root.current!
@@ -135,7 +138,7 @@ function Frame({ item, view, setView }: FrameProps) {
     onLostPointerCapture={() => { drag.current = null }}>
     {message ? <span>{message}</span> : <>
       {!pos && <span>读取图像…</span>}
-      <img alt={item.path} draggable={false} src={'/media/' + encodeURIComponent(item.id) + '/full'}
+      <img alt={version?.label ?? item.path} draggable={false} src={version?.src ?? '/media/' + encodeURIComponent(item.id) + '/full'}
         onError={() => setFailed(true)}
         onLoad={e => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
         style={pos ? { width: pos.width, height: pos.height, left: pos.left, top: pos.top } : { visibility: 'hidden' }} />
@@ -154,7 +157,7 @@ export default function PhotoCompare({ left, right, items, onClose, onEdit, stat
   const b = choices[index] || right
   const prev = choices[index - 1], next = choices[index + 1]
   function zoom(factor: number) {
-    setView(v => ({ ...v, zoom: validZoom(v, v.zoom * factor) }))
+    setView(v => scaledView(v, factor))
   }
   useLayoutEffect(() => { dialog.current?.showModal() }, [])
   // Reaching either end disables the clicked arrow and can move focus to

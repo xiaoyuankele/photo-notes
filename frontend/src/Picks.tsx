@@ -79,6 +79,9 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const [filter, setFilter] = useState('全部')
   const [cursor, setCursor] = useState(0)
   const [open, setOpen] = useState(false)
+  const [initialEdit, setInitialEdit] = useState('')
+  const [versions, setVersions] = useState<Awaited<ReturnType<typeof api.editIndex>>>({})
+  const [editFilter, setEditFilter] = useState('全部状态')
   const [busy, setBusy] = useState('正在读取场次…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -115,6 +118,13 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const [pinned,pin]=useState('')
   const [compare,setCompare]=useState<CompareSet|null>(null)
   const [allSessions,across]=useState(false)
+  useEffect(()=>{
+    if(open||!session)return
+    let active=true
+    api.editIndex().then(index=>{if(active)setVersions(index||{})})
+      .catch(e=>{if(active)setNotice('无法读取编辑状态 · '+message(e))})
+    return ()=>{active=false}
+  },[open,session?.id,version])
   const itemMap=useMemo(()=>new Map(items.map(p=>[p.id,p])),[items])
   const sessionByItem=useRef(new Map<string,Session>())
   const owner=(p:Item)=>sessionByItem.current.get(p.id)
@@ -129,6 +139,8 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
       if(kind==='JPEG'&&!/\.jpe?g$/i.test(p.path))return false
       if(kind==='未配对 RAW'&&(!p.raw||p.companion))return false
       if(kind==='缺失或无预览'&&displayable(p))return false
+      if(editFilter==='有草稿'&&!versions[p.id]?.drafts)return false
+      if(editFilter==='有成片'&&!versions[p.id]?.results)return false
       if(words.length){
         const hay=[p.path,p.camera,p.lens,p.reason,p.focal,p.companion,p.captured,owner(p)?.name].join(' ').toLowerCase()
         if(!words.every(w=>hay.includes(w)))return false
@@ -142,11 +154,11 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
       }
       return byName.compare(a.path,b.path)
     })
-  },[items,query,stars,date,kind,sort])
+  },[items,query,stars,date,kind,sort,versions,editFilter])
   const filtered=useMemo(()=>filter==='全部'?results:results.filter(p=>p.mark===filter),[results,filter])
   const eligible=useMemo(()=>filtered.filter(p=>displayable(p)&&!owner(p)?.offline),[filtered])
   const [currentIndex,moveIndex]=useState<string>('')
-  const reset=()=>{setDate('');setKind('直出优先');setStars(0);setQuery('');setFilter('全部');setSort('拍摄时间');setCursor(0);pin('')}
+  const reset=()=>{setEditFilter('全部状态');setDate('');setKind('直出优先');setStars(0);setQuery('');setFilter('全部');setSort('拍摄时间');setCursor(0);pin('')}
   const index = Math.max(0, Math.min(cursor, filtered.length - 1))
   const current = filtered[index]
   const held=itemMap.get(pinned)
@@ -162,7 +174,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const page = Math.floor(index / pageSize)
   const pages = Math.ceil(filtered.length / pageSize)
   const start = page * pageSize
-  useEffect(()=>{viewport.current?.scrollTo(0,0)},[page,filter,query,date,kind,stars,sort,session?.id])
+  useEffect(()=>{viewport.current?.scrollTo(0,0)},[page,filter,query,date,kind,stars,sort,editFilter,session?.id])
   const url = (p: Item, kind: 'thumb' | 'full') => '/media/' + encodeURIComponent(p.id) + '/' + kind + '?v=' + version
   useEffect(()=>{
     if(!open||!current||owner(current)?.offline)return
@@ -323,7 +335,8 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
     moveFocus.current = !open
     setCursor(to)
   }
-  function enlarge(n: number) {
+  function enlarge(n: number, editID='') {
+    setInitialEdit(editID)
     setCursor(n)
     setOpen(true)
   }
@@ -370,7 +383,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const disabled=!!busy||!!loading
   const canCompare=!!base&&!!candidate&&base.id!==candidate.id&&displayable(base)&&!owner(base)?.offline&&!disabled
   const summary=(p:Item)=>[p.focal,p.aperture,p.shutter,p.iso&&'ISO '+p.iso].filter(Boolean).join(' · ')
-  const extra=[date,stars,kind!=='直出优先'].filter(Boolean).length
+  const extra=[date,stars,kind!=='直出优先',editFilter!=='全部状态'].filter(Boolean).length
   const pagination = pages > 1 && <div className="ps-pagination">
     <button aria-label="上一页" disabled={!page} onClick={() => move(start - pageSize)}><ArrowLeft /></button>
     <span>{position(page + 1)} / {position(pages)}</span>
@@ -450,6 +463,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
             <div className="filters-sheet">
               <FilterSelect title="拍摄日期" value={date||'全部拍摄日期'} choices={['全部拍摄日期',...dates]} select={v=>{setDate(v==='全部拍摄日期'?'':v);setCursor(0)}}/>
               <FilterSelect title="文件类型" value={kind} choices={['直出优先','全部文件','JPEG','RAW','未配对 RAW','缺失或无预览']} select={v=>{setKind(v);setCursor(0)}}/>
+              <FilterSelect title="编辑状态" value={editFilter} choices={['全部状态','有草稿','有成片']} select={v=>{setEditFilter(v);setCursor(0)}}/>
               <FilterSelect title="星级" value={stars===-1?'未评级':stars===0?'全部星级':stars===5?'5 星':stars+' 星及以上'} choices={['全部星级','未评级','1 星及以上','2 星及以上','3 星及以上','4 星及以上','5 星']} select={v=>{setStars(v==='未评级'?-1:parseInt(v)||0);setCursor(0)}}/>
               <div><button onClick={reset}>重置</button><button className="solid" data-dismiss>显示 {filtered.length} 张</button></div>
             </div>
@@ -464,6 +478,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
         {held&&<button onClick={()=>pin('')}><Pin/>固定 {held.path}<X/></button>}
         {date&&<button onClick={()=>{setDate('');setCursor(0)}}>{date}<X/></button>}
         {kind!=='直出优先'&&<button onClick={()=>{setKind('直出优先');setCursor(0)}}>{kind}<X/></button>}
+        {editFilter!=='全部状态'&&<button onClick={()=>{setEditFilter('全部状态');setCursor(0)}}>{editFilter}<X/></button>}
         {stars!==0&&<button onClick={()=>{setStars(0);setCursor(0)}}>{stars===-1?'未评级':stars+' 星及以上'}<X/></button>}
         {items.some(p=>!p.preview&&!p.missing)&&<span>旧场次可{allSessions?'逐场重新扫描补充参数。':<button onClick={()=>load('rescan',session.id)}>重新扫描以读取参数</button>}</span>}
       </div>}
@@ -475,6 +490,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
         <div className="ps-grid" ref={grid} inert={!!loading} style={{gridTemplateColumns:'repeat(auto-fill, minmax('+scale+'px, 1fr))'}}>
           {filtered.slice(start,start+pageSize).map((item,n)=>{
             const active=index===start+n
+            const edits=versions[item.id]
             return <div key={item.id} className={active?'ps-card ps-active':'ps-card'}>
               <div className="ps-mat">
                 <button className="ps-thumbnail" title={item.path} aria-label={'放大 '+item.path} onFocus={()=>setCursor(start+n)} onClick={()=>enlarge(start+n)}>
@@ -487,6 +503,8 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
                   pin(pinned===item.id?'':item.id);setCursor(start+n)
                 }}>{held&&pinned!==item.id?<Columns2/>:<Pin/>}</button>}
                 {(item.raw||item.companion)&&<span title={item.companion} className="ps-pair">{item.raw?(item.preview==='embedded'?'RAW 预览':'RAW'):'JPEG + RAW'}</span>}
+                {edits&&<button className="ps-edits" title="查看编辑版本" aria-label={'编辑版本 '+item.path}
+                  onClick={()=>enlarge(start+n,item.id)}>{[edits.results?'成片 '+edits.results:'',edits.drafts?'草稿 '+edits.drafts:''].filter(Boolean).join(' · ')}</button>}
               </div>
               <div className="ps-caption">
                 <button title={item.path+(item.reason?' · '+item.reason:'')} onClick={()=>enlarge(start+n)}>
@@ -514,7 +532,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
       </div>
     </div>}
     {notice&&!session&&<button className="toast" role="status" onClick={()=>setNotice('')}>{notice}<X/></button>}
-    {open&&current&&<Loupe items={filtered} index={index} move={move} edit={edit} close={close} url={url} owner={owner} status={<SaveState/>}
+    {open&&current&&<Loupe items={filtered} initialEdit={initialEdit} index={index} move={move} edit={edit} close={close} url={url} owner={owner} status={<SaveState/>}
       compare={canCompare?()=>compareWith(base,candidate):undefined}
       reference={reference?()=>{close();onReference(reference.id)}:undefined}
       companion={current.companion?showPair:undefined}/>}

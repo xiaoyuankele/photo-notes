@@ -22,6 +22,8 @@ button.ps-thumbnail{width:100%;height:auto;aspect-ratio:1.3;display:flex;align-i
 .ps-mat:hover .ps-pin,.ps-pin:focus-visible,.ps-pin[aria-pressed=true]{opacity:1}
 .ps-pin[aria-pressed=true],button.ps-pin:hover:not(:disabled){background:var(--red);color:#fff}
 .ps-pair{bottom:7px;left:7px;font-size:10px;padding:5px 6px;letter-spacing:.025em}
+button.ps-edits{position:absolute;left:7px;top:7px;background:#161719cf;color:white;line-height:1.2;font-size:11px;border-radius:4px;padding:5px 7px}
+button.ps-edits:hover{background:#994715;color:white}
 .ps-caption,.ps-card-info,.ps-reference,.ps-hints,.ps-status,.ps-status>div,.ps-progress>div,.ps-selection,.ps-filters,.ps-pagination{display:flex;align-items:center;gap:8px}
 .ps-caption,.ps-card-info{justify-content:space-between;font-variant-numeric:tabular-nums}
 .ps-caption{margin-top:7px;height:23px}

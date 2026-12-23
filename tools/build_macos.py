@@ -8,13 +8,13 @@ import sys
 
 from notices import ROOT, go_notices, npm_notices, project_environment
 
-VERSION = '0.4.2'
+VERSION = '0.5.0'
 TAGS = 'production,purego'
 APP = '摄影手记.app/Contents/'
 PLIST = dict(
     CFBundleName='摄影手记', CFBundleDisplayName='摄影手记', CFBundleExecutable='PhotoNotes',
     CFBundleIdentifier='studio.photo.notes', CFBundleInfoDictionaryVersion='6.0',
-    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='7',
+    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='8',
     NSHighResolutionCapable=True, NSPrincipalClass='NSApplication',
 )
 
@@ -42,6 +42,7 @@ def build(arch, label):
            '这是从 Windows 交叉构建的测试包。未做开发者签名、公证或 Mac 实机验证，系统可能会阻止运行。\n'
            '仅建议在独立测试环境验证。若系统不接受该包，请等待本机签名版本。\n'
            '解压后应用为 摄影手记.app。数据默认在 ~/Library/Application Support/PhotoNotes。\n'
+           '编辑 JPEG 和 PNG 需另装含命令行工具的 PhotoCraft.app 到 /Applications。编辑工程与成片在工作区根目录的 edits 下，请单独备份。\n'
            '本机独立保存，和 Windows 不自动同步。通过本地数据菜单交换资料库 JSON。图库路径和封面不随 JSON 迁移。\n'
            'JPEG、PNG 和部分 RAW 内嵌预览。C 双图对照，Shift + 1–5 评级，1–3 选片，0 重置。\n')
     with ZipFile(archive,'w') as z:

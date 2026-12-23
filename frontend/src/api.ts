@@ -17,9 +17,17 @@ export type Item={
   changed?:boolean;previousMark?:string;previousReason?:string;previousStars?:number
 }
 export type ScanState={token:string;phase:string;done:number;total:number;updated:number;reused:number;running:boolean;cancelled:boolean;error:string;session?:Session}
+export type EditVersion={
+  id:string;number:number;created:string;finished:string
+  ready:boolean;project:boolean;archived:boolean;sourceMismatch:boolean;warning:string
+}
+export type EditState={
+  available:boolean;message:string;versions:EditVersion[];active:string;warning:string
+}
 type Report={added:number;updated:number;skipped:number;conflicts:string[]}
 const invoke=<T,>(method:string,...args:unknown[]):Promise<T> => Call.ByName('main.Studio.'+method,...args) as Promise<T>
 export const api={
+  editIndex:()=>invoke<Record<string,{drafts:number;results:number}>>('EditIndex'),
   list:()=>invoke<Entry[]>('Records'),
   save:(entry:Entry)=>invoke<Entry>('Save',entry),
   pickImages:()=>invoke<string[]>('PickImages'),
@@ -47,6 +55,10 @@ export const api={
   photoPage:(id:string,offset:number,limit:number)=>invoke<Item[]>('PhotoPage',id,offset,limit),
   setPick:(id:string,mark:string,reason:string)=>invoke<void>('SetPick',id,mark,reason),
   review:(id:string,mark:string,reason:string,stars:number)=>invoke<void>('Review',id,mark,reason,stars),
+  editState:(id:string)=>invoke<EditState>('EditState',id),
+  startEdit:(id:string,baseVersion:string)=>invoke<EditState>('StartEdit',id,baseVersion),
+  finishEdit:(id:string,version:string)=>invoke<EditState>('FinishEdit',id,version),
+  openEditFolder:(id:string,version:string)=>invoke<void>('OpenEditFolder',id,version),
   exportPicks:(id:string)=>invoke<string>('ExportPicks',id),
   info:()=>invoke<string>('Info'),
   backup:()=>invoke<string>('Backup'),

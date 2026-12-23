@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeftRight, BookOpen, ChevronLeft, ChevronRight, Columns2, Film,
-  ImageOff, Maximize, MessageSquareText, X
+  ImageOff, Maximize, MessageSquareText, PencilLine, X
 } from 'lucide-react'
 import type { Item, Session } from './api'
 import { Exif, Stars } from './PhotoCompare'
+import EditWorkspace from './EditWorkspace'
 import './loupe.css'
 
 type Props = {
+  initialEdit?:string
   items: Item[]
   index: number
   move: (index: number) => void
@@ -88,13 +90,15 @@ function Strip({ items, index, move, owner, url }: Pick<Props, 'items' | 'index'
   </div>
 }
 
-export default function Loupe({ items, index, move, close, edit, compare, reference, companion, owner, url, status }: Props) {
+export default function Loupe({ items, index, move, close, edit, compare, reference, companion, owner, url, status, initialEdit }: Props) {
   const item = items[index]
   const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const reason = useRef<HTMLTextAreaElement>(null)
   const drag = useRef<{ id: number; left: number; top: number } | undefined>(undefined)
   const [notes, showNotes] = useState(false)
+  const [editing, setEditing] = useState('')
+  const inEditor = editing === item.id
   const [strip, showStrip] = useState(() => {
     try { return localStorage.getItem(stripKey) !== '0' } catch { return true }
   })
@@ -111,6 +115,8 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
     const el = dialog.current!
     if (!el.open) el.showModal()
     el.focus({ preventScroll: true })
+    // Show the editor only after its parent is in the dialog top layer.
+    if (initialEdit === item.id) setEditing(item.id)
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
       setBox({ width, height })
@@ -123,6 +129,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
     setNatural(undefined)
     drag.current = undefined
     fail(false)
+    setEditing(prev=>prev===item.id?prev:'')
   }, [item.id])
 
   function toggleNotes() {
@@ -160,7 +167,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
 
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (!dialog.current?.open || e.isComposing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey ||
+      if (!dialog.current?.open || inEditor || e.isComposing || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey ||
         (e.target as HTMLElement).closest('input, textarea, [contenteditable=true]')) return
       if (e.key.toLowerCase() === 'f' && !e.repeat) toggleStrip()
       else if (e.key.toLowerCase() === 'n' && !e.repeat) toggleNotes()
@@ -173,7 +180,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
     return () => window.removeEventListener('keydown', key)
   })
 
-  return <dialog className="ps-viewer loupe" aria-label="查看大图" ref={dialog}
+  return <><dialog className="ps-viewer loupe" aria-label="查看大图" ref={dialog}
     onCancel={e => { e.preventDefault(); close() }}>
     <div className="ps-toolbar lu-top">
       <button aria-label="上一张" title="上一张 (←)" disabled={index === 0} onClick={() => move(index - 1)}><ChevronLeft/></button>
@@ -183,6 +190,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
       {companion && <button title={pairText + ' · ' + item.companion} onClick={companion}><ArrowLeftRight/>{pairText}</button>}
       {reference && <button onClick={reference}><BookOpen/>查看参考</button>}
       {compare && <button onClick={compare} title="双图对照 (C)"><Columns2/>双图对照</button>}
+      <button className="lu-edit" onClick={() => setEditing(item.id)} title="管理 PhotoCraft 编辑版本"><PencilLine/>编辑照片</button>
       <div className="lu-zoom">
         {pos && <span title={natural?.width + ' × ' + natural?.height}>{Math.round(pos.scale * 100)}%</span>}
         <button title="原始大小（双击）" aria-label="原始大小" disabled={!pos} aria-pressed={view.scale === 1}
@@ -250,4 +258,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
       {strip && items.length > 1 && <Strip items={items} index={index} move={move} owner={owner} url={url}/>}
     </div>
   </dialog>
+  {inEditor && <EditWorkspace key={item.id} item={item} unavailable={message}
+    companion={item.raw ? companion : undefined} close={() => setEditing('')}/>}
+  </>
 }

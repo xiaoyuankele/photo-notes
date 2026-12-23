@@ -156,7 +156,7 @@ func resolve(ctx context.Context, db *sql.DB, dir, id string, relocate bool) (Se
 	return Session{ID: id, Path: path, Name: filepath.Base(path)}, scanned, nil
 }
 
-func listFiles(ctx context.Context, s Session, prior map[string]*indexed, r *reporter) ([]entry, error) {
+func listFiles(ctx context.Context, s Session, prior map[string]*indexed, r *reporter, skip string) ([]entry, error) {
 	root, err := os.OpenRoot(s.Path)
 	if err != nil {
 		return nil, err
@@ -170,6 +170,9 @@ func listFiles(ctx context.Context, s Session, prior map[string]*indexed, r *rep
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if skip != "" && d.IsDir() && strings.EqualFold(skip, path) {
+			return fs.SkipDir
 		}
 		if !d.Type().IsRegular() || !supported(path) || strings.HasPrefix(d.Name(), "._") {
 			return nil
@@ -244,6 +247,11 @@ func pairFiles(files []entry) {
 // ScanJob prepares disk reads outside a transaction, and commits all changes
 // together. Failures or cancellation leave the preceding index untouched.
 func ScanJob(ctx context.Context, db *sql.DB, dir, id string, relocate bool, progress func(Progress)) (Session, error) {
+	return ScanExcept(ctx, db, dir, id, relocate, progress, "")
+}
+
+// ScanExcept excludes the app-managed edit tree, even during a rescan.
+func ScanExcept(ctx context.Context, db *sql.DB, dir, id string, relocate bool, progress func(Progress), managed string) (Session, error) {
 	s, scanned, err := resolve(ctx, db, dir, id, relocate)
 	if err != nil {
 		return Session{}, err
@@ -253,7 +261,11 @@ func ScanJob(ctx context.Context, db *sql.DB, dir, id string, relocate bool, pro
 		return Session{}, err
 	}
 	r := reporter{emit: progress}
-	files, err := listFiles(ctx, s, prior, &r)
+	skip, err := editSubtree(s.Path, managed)
+	if err != nil {
+		return Session{}, err
+	}
+	files, err := listFiles(ctx, s, prior, &r, skip)
 	if err != nil {
 		return Session{}, err
 	}

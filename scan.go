@@ -98,11 +98,11 @@ func (s *Studio) beginScan(dir, id string, relocate bool) (*ScanState, error) {
 	go func() {
 		defer close(done)
 		defer cancel()
-		sess, err := photos.ScanJob(ctx, s.db, dir, id, relocate, func(progress photos.Progress) {
+		sess, err := photos.ScanExcept(ctx, s.db, dir, id, relocate, func(progress photos.Progress) {
 			c.mu.Lock()
 			c.state.Progress = progress
 			c.mu.Unlock()
-		})
+		}, s.editDir())
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		c.state.Running = false

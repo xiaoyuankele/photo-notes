@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"embed"
@@ -36,6 +37,7 @@ type Studio struct {
 	window  *application.WebviewWindow
 	restore restoreState
 	scanner scanController
+	editing editService
 	stage   string
 }
 
@@ -144,6 +146,8 @@ func (s *Studio) assets(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 		case name == "/favicon.ico":
 			w.WriteHeader(http.StatusNoContent)
+		case strings.HasPrefix(name, "/edits/"):
+			s.serveEdit(w, r)
 		case strings.HasPrefix(name, "/media/"):
 			photos.Serve(s.db, filepath.Join(s.data, "thumbs"), w, r)
 		case strings.HasPrefix(name, "/covers/"):
@@ -195,7 +199,7 @@ func start() error {
 		Assets:     application.AssetOptions{Handler: application.BundledAssetFileServer(content), Middleware: s.assets, DisableLogging: true},
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		Windows:    application.WindowsOptions{WebviewUserDataPath: filepath.Join(path, "webview")},
-		OnShutdown: func() { s.scanner.stop(); s.restore.cleanup(); s.db.Close(); os.RemoveAll(s.stage) },
+		OnShutdown: func() { s.scanner.stop(); s.editing.stop(); s.restore.cleanup(); s.db.Close(); os.RemoveAll(s.stage) },
 		SingleInstance: &application.SingleInstanceOptions{UniqueID: "studio.darkroom.notes.v02", OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 			if s.window != nil {
 				s.window.Restore()
@@ -261,7 +265,7 @@ func (s *Studio) ChooseFolder() (*photos.Session, error) {
 	if err != nil || dir == "" {
 		return nil, err
 	}
-	session, err := photos.Scan(s.db, dir)
+	session, err := photos.ScanExcept(context.Background(), s.db, dir, "", false, nil, s.editDir())
 	return &session, err
 }
 func (s *Studio) sessionPath(id string) (string, error) {
@@ -270,7 +274,7 @@ func (s *Studio) sessionPath(id string) (string, error) {
 	return path, err
 }
 func (s *Studio) Rescan(id string) (photos.Session, error) {
-	return photos.Rescan(s.db, id)
+	return photos.ScanExcept(context.Background(), s.db, "", id, false, nil, s.editDir())
 }
 func (s *Studio) GetReference(session string) (*catalog.Record, error) {
 	var id string

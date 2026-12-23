@@ -36,7 +36,7 @@ export function DataDialog({dir,close,busy,run}:{dir:string;close:()=>void;busy:
         <h3>资料迁移</h3><p>用 JSON 交换资料文字和网址。导入会保留已编辑的同编号记录。图片、分组和选片请使用工作区备份。</p>
         <div className="inline"><button disabled={busy||saving} onClick={()=>{close();void run('import')}}><Upload/>导入资料</button>
         <button disabled={busy||saving} onClick={()=>{close();void run('export')}}><Download/>导出资料</button></div>
-        <h3>备份与恢复</h3><p>ZIP 包含资料、灵感板、预览、选片和私人路径。原片需单独备份。选择 ZIP 后先预览，确认后切换工作区。</p>
+        <h3>备份与恢复</h3><p>ZIP 包含资料、灵感板、预览、选片和私人路径。请另行备份原片和 edits 目录中的编辑工程与成片。</p>
         <div className="inline"><button className="solid" disabled={busy||saving} onClick={()=>{close();void run('backup')}}><Archive/>生成备份</button>
         <button onClick={restore} disabled={busy||saving}><RotateCcw/>{saving?'正在校验…':'恢复备份'}</button></div></>}
       {failed&&<p role="alert">{failed}</p>}
