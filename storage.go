@@ -37,7 +37,15 @@ func (s *Studio) ImportLibrary() (*catalog.ImportReport, error) {
 
 func (s *Studio) savePath(name, ext string) (string, error) {
 	file := name + "-" + time.Now().Format("20060102-150405") + ext
-	path, err := s.app.Dialog.SaveFile().SetFilename(file).AddFilter(name, "*"+ext).AttachToWindow(s.window).PromptForSingleSelection()
+	dialog := s.app.Dialog.SaveFile().SetFilename(file).AddFilter(name, "*"+ext).AttachToWindow(s.window)
+	dir, err := exportFolder(s.restore.root, ext)
+	if err != nil {
+		return "", err
+	}
+	if dir != "" {
+		dialog.SetDirectory(dir)
+	}
+	path, err := dialog.PromptForSingleSelection()
 	if path == "" || err != nil {
 		return "", err
 	}

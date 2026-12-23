@@ -10,6 +10,21 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_environment():
+    """Keep subprocess scratch space in this checkout, without changing system settings."""
+    tmp = ROOT / "build" / ".tmp"
+    cache = ROOT / "build" / ".cache"
+    for directory in (tmp, cache / "go", cache / "npm"):
+        directory.mkdir(parents=True, exist_ok=True)
+    for name in ("TEMP", "TMP", "TMPDIR", "GOTMPDIR"):
+        os.environ[name] = str(tmp)
+    os.environ["GOCACHE"] = str(cache / "go")
+    os.environ["npm_config_cache"] = str(cache / "npm")
+    tempfile.tempdir = str(tmp)
+
+
 FRONTEND = ROOT / "frontend"
 OUTPUT = ROOT / "release" / "THIRD-PARTY-NOTICES.txt"
 WAILS = "github.com/wailsapp/wails/v3"
@@ -120,6 +135,7 @@ def npm_notices(wails):
 
 
 def main():
+    project_environment()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", default="amd64", choices=["amd64", "arm64"])
     parser.add_argument("--tags", default="", help="与发布时 go build -tags 一致")

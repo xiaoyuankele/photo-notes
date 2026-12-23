@@ -46,6 +46,13 @@ func dataDir() (string, error) {
 	if v := os.Getenv("DARKROOM_HOME"); v != "" {
 		return filepath.Abs(v)
 	}
+	// Only a checkout explicitly opted in by the owner uses project storage.
+	// Resolve relative to the executable, not the shell's current directory.
+	if exe, err := os.Executable(); err == nil {
+		if dir, ok, err := projectWorkspace(exe); ok || err != nil {
+			return dir, err
+		}
+	}
 	base, err := os.UserConfigDir()
 	if runtime.GOOS == "windows" && os.Getenv("LOCALAPPDATA") != "" {
 		base, err = os.Getenv("LOCALAPPDATA"), nil
@@ -168,6 +175,9 @@ func start() error {
 	}
 	active, err := activeWorkspace(path)
 	if err != nil {
+		return err
+	}
+	if err := useWorkspaceTemp(path); err != nil {
 		return err
 	}
 	s, err := openStudio(active)

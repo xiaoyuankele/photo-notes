@@ -240,7 +240,7 @@ function Studio(){
       {hits.length===0&&<div className="nothing"><Layers/><p>{q?'没有查到匹配的资料。':'这个分类里还没有资料。'}</p><button onClick={()=>{filter('全部');search('')}}>查看全部</button></div>}
       {hits.length>limit&&<button className="more" onClick={()=>more(limit+80)}>继续显示 · 还有 {hits.length-limit} 条</button>}
       </>}
-      <footer><span>摄影手记　/　0.4.0</span><button disabled={!!scanLabel} onClick={()=>settings(true)}><Database/>本地资料与备份</button></footer>
+      <footer><span>摄影手记　/　0.4.1</span><button disabled={!!scanLabel} onClick={()=>settings(true)}><Database/>本地资料与备份</button></footer>
     </main>}
     </div>}
     {pair.length>0&&!picks&&<div className="compare-bar">

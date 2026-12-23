@@ -28,6 +28,8 @@
 
 ## 从源码运行
 
+Windows 项目终端可以先执行 `. .\tools\project-env.ps1`，把本次终端的 Go 构建缓存、npm 缓存和临时文件放在项目的 `build/.cache` 与 `build/.tmp`。构建脚本会自动设置这些位置。个人工作区的配置见[存储说明](docs/桌面版上手.md#项目内存储)。
+
 项目采用 Go、Wails 3、React、TypeScript 和 SQLite。开发时使用 Go 1.26.5、Node.js 24 与 npm。Windows 需要 WebView2 Runtime，打包脚本还需要 PowerShell 7 和 Python 3.10 或更新版本。
 
 在项目根目录执行以下命令。Go 会嵌入编译好的界面，首次运行前需先构建前端。

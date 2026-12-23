@@ -27,6 +27,8 @@ __pycache__/
 /frontend/dist/
 /release/
 /build/
+/.npmrc
+/frontend/.npmrc
 *.sqlite*
 *.db
 *.db-*

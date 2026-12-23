@@ -6,15 +6,15 @@ import plistlib
 import subprocess
 import sys
 
-from notices import ROOT, go_notices, npm_notices
+from notices import ROOT, go_notices, npm_notices, project_environment
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 TAGS = 'production,purego'
 APP = '摄影手记.app/Contents/'
 PLIST = dict(
     CFBundleName='摄影手记', CFBundleDisplayName='摄影手记', CFBundleExecutable='PhotoNotes',
     CFBundleIdentifier='studio.photo.notes', CFBundleInfoDictionaryVersion='6.0',
-    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='5',
+    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='6',
     NSHighResolutionCapable=True, NSPrincipalClass='NSApplication',
 )
 
@@ -56,6 +56,7 @@ def build(arch, label):
     print(archive.name,archive.stat().st_size,flush=True)
 
 if __name__=='__main__':
+    project_environment()
     if '--skip-frontend' not in sys.argv:
         subprocess.run(['npm.cmd' if os.name=='nt' else 'npm','--prefix','frontend','run','build'],cwd=ROOT,check=True)
     for arch,label in [('arm64','AppleSilicon'),('amd64','Intel')]:

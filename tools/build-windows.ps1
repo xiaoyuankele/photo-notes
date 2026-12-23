@@ -1,6 +1,8 @@
 # Run from the project with PowerShell 7. External tools are needed only to build.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $PSScriptRoot 'project-env.ps1')
+$env:PHOTO_NOTES_HOME = Join-Path $projectTemp ('test-' + [guid]::NewGuid().ToString('N'))
 $env:CGO_ENABLED = '0'
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
@@ -24,5 +26,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Dependency notices failed' }
 python -X utf8 tools/notices.py --tags production --check
 if ($LASTEXITCODE -ne 0) { throw 'Dependency notices could not be verified' }
 Copy-Item -LiteralPath 'docs/桌面版上手.md' -Destination 'release/使用说明.md' -Force
-Compress-Archive -LiteralPath 'release/摄影手记.exe','release/使用说明.md','release/THIRD-PARTY-NOTICES.txt' -DestinationPath 'release/摄影手记-0.4.0-Windows-x64.zip' -Force
+Compress-Archive -LiteralPath 'release/摄影手记.exe','release/使用说明.md','release/THIRD-PARTY-NOTICES.txt' -DestinationPath 'release/摄影手记-0.4.1-Windows-x64.zip' -Force
 Get-ChildItem -LiteralPath release | Select-Object Name,Length
