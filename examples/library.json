@@ -1,0 +1,158 @@
+[
+  {
+    "id": "newman",
+    "type": "作者",
+    "title": "Arnold Newman",
+    "author": "摄影师",
+    "tags": [
+      "人像"
+    ],
+    "url": "https://arnoldnewman.com/",
+    "status": "示例",
+    "date": "",
+    "note": "",
+    "why": "",
+    "practice": "",
+    "related": [
+      "newman-piano"
+    ]
+  },
+  {
+    "id": "dijkstra-artist",
+    "type": "作者",
+    "title": "Rineke Dijkstra",
+    "author": "摄影师",
+    "tags": [
+      "人像"
+    ],
+    "url": "",
+    "status": "示例",
+    "date": "",
+    "note": "",
+    "why": "",
+    "practice": "",
+    "related": [
+      "dijkstra"
+    ]
+  },
+  {
+    "id": "newman-piano",
+    "type": "作品",
+    "title": "Igor Stravinsky",
+    "author": "Arnold Newman",
+    "tags": [
+      "环境人像",
+      "物件"
+    ],
+    "url": "https://www.clevelandart.org/art/1992.53",
+    "status": "示例",
+    "date": "1946",
+    "note": "克利夫兰艺术博物馆馆藏 1992.53。馆方描述了左下角的人物与占据大片空间的黑色琴盖。",
+    "practice": "让被摄者带一件常用的物品。试两种取景，让它从陪衬变成画面里最大的形状，观察视线是否仍会回到人物。",
+    "why": "",
+    "related": [
+      "newman-article",
+      "dijkstra",
+      "newman"
+    ]
+  },
+  {
+    "id": "dijkstra",
+    "type": "作品",
+    "title": "Odessa, Ukraine",
+    "author": "Rineke Dijkstra",
+    "tags": [
+      "简洁背景",
+      "姿态"
+    ],
+    "url": "https://www.moma.org/collection/works/55595",
+    "status": "示例",
+    "date": "1993-08-04",
+    "note": "MoMA 馆藏 613.1997。馆方介绍了这组海滩全身像中沙、水、天空形成的简洁背景。",
+    "practice": "固定机位、背景和景别，让同一个人自己调整重心。只通过肩线、手势、脚尖方向说明你为什么留下其中一张。",
+    "why": "",
+    "related": [
+      "newman-piano",
+      "dijkstra-artist"
+    ]
+  },
+  {
+    "id": "newman-article",
+    "type": "文献",
+    "title": "Newman, Stravinsky and a Legacy That Endures",
+    "author": "Foyer · AGO",
+    "tags": [
+      "接触印样",
+      "组照编辑"
+    ],
+    "url": "https://readfoyer.com/article/newman-stravinsky-and-legacy-endures",
+    "status": "示例",
+    "date": "2023-12-07",
+    "note": "安大略美术馆出版的 Foyer 文章。文中展示 1946 年的接触印样与裁切标记，并回看后来拍摄的生活组照。",
+    "practice": "先看接触印样，再看定稿。若坚持直出，你会在按快门前向哪个方向移动？从同一场旧片中挑单幅和小组照各一版，说明组照多了什么。",
+    "why": "",
+    "related": [
+      "newman-piano"
+    ]
+  },
+  {
+    "id": "zotero",
+    "type": "开源工具",
+    "title": "Zotero",
+    "author": "zotero/zotero",
+    "tags": [
+      "文献",
+      "网页收藏"
+    ],
+    "url": "https://github.com/zotero/zotero",
+    "status": "候选工具",
+    "date": "",
+    "note": "可用来管理网页、书目和笔记。先用小样本确认能保留摄影出处、作者和链接，注意同步选项。",
+    "practice": "收录馆藏页和 Foyer 文章，给两条增加关联。导出后核对作者、题名、链接和个人笔记是否保留。",
+    "why": "",
+    "related": [],
+    "license": "AGPLv3，见仓库 COPYING",
+    "platforms": "Windows、macOS（上游说明，未实机测试）",
+    "evidenceUrl": "https://www.zotero.org/support/system_requirements"
+  },
+  {
+    "id": "exiftool",
+    "type": "开源工具",
+    "title": "ExifTool",
+    "author": "exiftool/exiftool",
+    "tags": [
+      "元数据",
+      "归档"
+    ],
+    "url": "https://github.com/exiftool/exiftool",
+    "status": "候选工具",
+    "date": "",
+    "note": "可读写元数据。归档时只用读取参数，默认不采集坐标或机身序列号。",
+    "practice": "以同次拍摄的一小组 JPEG 和 RAW 副本试读原始拍摄时间、时区、机身型号、镜头。检查缺失项并核对输入未改动。",
+    "why": "",
+    "related": [],
+    "license": "按 Perl 条款，Perl Artistic License 或 GPL",
+    "platforms": "Windows、macOS（上游说明，未实机测试）",
+    "evidenceUrl": "https://github.com/exiftool/exiftool/blob/master/html/install.html"
+  },
+  {
+    "id": "czkawka",
+    "type": "开源工具",
+    "title": "Czkawka",
+    "author": "qarmin/czkawka",
+    "tags": [
+      "查重",
+      "相似图"
+    ],
+    "url": "https://github.com/qarmin/czkawka",
+    "status": "候选工具",
+    "date": "",
+    "note": "支持重复文件和相似图筛查。工具具备删除功能，先在样本副本上只查看候选。",
+    "practice": "混入一份改名副本、一张缩小图和两张表情略异的连拍。核对重复组和相似组能否区分，保留所有文件。",
+    "why": "",
+    "related": [],
+    "license": "CLI 与 GTK 为 MIT，Krokiet 为 GPL-3.0-only，媒体为 CC BY 4.0",
+    "platforms": "Windows、macOS（上游说明，未实机测试）",
+    "evidenceUrl": "https://github.com/qarmin/czkawka#license"
+  }
+]

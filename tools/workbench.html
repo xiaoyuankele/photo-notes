@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>摄影手记 · 人像摄影资料库与选片台</title>
+<style>
+:root{--ink:#101010;--muted:#606060;--line:#aaa;--red:#ac490c;--serif:"Times New Roman","Songti SC","STZhongsong","SimSun",serif;--sans:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{font:clamp(16px,1.53vw,25px)/1.4 var(--serif);margin:0 auto;width:94%;max-width:1480px;background:white;color:var(--ink)}
+button,input,textarea,select{color:inherit;background:white;border:0;font:inherit;padding:0;border-radius:0;min-width:0}
+button,a{cursor:pointer;touch-action:manipulation}
+button{display:inline-flex;align-items:center;justify-content:center;gap:.5em}
+button:hover,a:hover,.marked{color:var(--red)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+header,.actions,nav,.hero,footer,.bar,.pair,.bottom,.filters{display:flex;align-items:center}
+header,footer,.hero,.bottom{justify-content:space-between}
+header{min-height:clamp(76px,6.2vw,102px);border-bottom:1px solid var(--ink);gap:5.8vw}
+.brand{font-size:1.85em;font-weight:900;display:flex;align-items:center;gap:.34em;letter-spacing:.012em;white-space:nowrap}
+.brand:before{content:"";background:var(--red);width:.58em;height:.58em;display:block;transform:translateY(.07em)}
+nav{align-self:stretch;gap:4.2vw;font-size:1.22em;margin-right:auto}
+nav button,.filters button{border-bottom:4px solid transparent;padding:.5em .1em;line-height:1.45;white-space:nowrap}
+[aria-pressed=true]{font-weight:700}
+nav [aria-pressed=true],.filters [aria-pressed=true]{border-color:var(--red)}
+.filters [aria-pressed=true]{color:var(--red)}
+.actions{gap:3.6vw;font-size:1.08em}
+.primary{background:#080808;color:white;padding:.38em .95em;font-weight:600;white-space:nowrap}
+.primary:hover{color:white;background:var(--red)}
+svg{height:1.2em;width:1.2em;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.hero{align-items:flex-end;margin:clamp(32px,4vw,66px) 0 clamp(16px,2.2vw,40px);gap:20px}
+h1{font-size:clamp(42px,5.05vw,80px);line-height:1.12;letter-spacing:.02em}
+.count{color:var(--red);font:500 .44em/1.2 "Consolas",monospace;margin-left:.4em;letter-spacing:0}
+.search{width:38%;display:flex;align-items:center;gap:.6em;border-bottom:1px solid;padding:.35em .15em;font-size:1.06em}
+.search input{width:100%;background:transparent}
+.search input:focus{outline:0}
+.search:focus-within{border-color:var(--red);box-shadow:0 1px var(--red)}
+::placeholder{color:#696969;opacity:1}
+.filters{gap:3vw;border-bottom:1px solid #808080;font-size:1.1em;padding-bottom:3px}
+.row{display:grid;grid-template-columns:7.5% 36% 23% 19.5% 10% 4%;width:100%;text-align:left;align-items:center;gap:0;min-height:clamp(62px,5vw,83px);border-bottom:1px solid var(--line);padding:.56em 0}
+.row span{min-width:0;padding:0 .62em;overflow-wrap:anywhere;line-height:1.3}
+.row .title{font-size:1.2em;font-weight:700;line-height:1.16;padding-left:.51em}
+.hit{display:block;color:var(--muted);font:14px/1.6 var(--sans);margin-top:6px}
+.row .index{font:.97em/1.4 Consolas,monospace;color:#747474}
+.row .arrow{justify-self:end;font:1.15em var(--sans);padding-left:0}
+.row .tags,.muted,.head,footer{color:var(--muted)}
+.row:hover:not(.head){background:#faf9f8}
+.row.head{min-height:clamp(60px,5.4vw,86px);font-size:.98em;padding-top:1em}
+footer{font-size:.94em;margin:2em 0 1.4em;border-top:1px solid var(--ink);padding-top:.66em;gap:1em}
+footer button{color:var(--ink);white-space:nowrap}
+.empty{text-align:center;padding:4em .6em;color:var(--muted);line-height:1.9}
+dialog{width:min(710px,94vw);max-width:none;max-height:90vh;max-height:90dvh;margin:auto;border:1px solid #222;color:var(--ink);padding:clamp(20px,3vw,42px);font:16px/1.7 var(--sans);overflow-wrap:anywhere}
+dialog::backdrop{background:#14141470}
+dialog h2{font:700 clamp(28px,2.4vw,37px)/1.26 var(--serif);margin:.55em 0}
+dialog h3{font:700 19px/1.6 var(--serif);margin:1.2em 0 .18em}
+dialog p{white-space:pre-wrap}
+dialog a{color:var(--red);text-underline-offset:4px}
+.close{font:28px/1 var(--sans);padding:0 4px}
+.small,.bar{font:15px/1.6 var(--sans)}
+.pair,.bottom,.bar{gap:14px;flex-wrap:wrap}
+.bottom{border-top:1px solid var(--line);margin-top:1.5em;padding-top:1.2em}
+.entry{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.entry label,.control{display:flex;flex-direction:column;gap:4px;min-width:0;font:14px/1.5 var(--sans);color:var(--muted)}
+.wide{grid-column:1/-1}
+.entry input,.entry select,textarea,.control input,.control select,.frame select{padding:8px;border:1px solid #b8b8b8;font:16px/1.5 var(--sans);color:var(--ink);width:100%}
+textarea{resize:vertical}
+.link{color:var(--red);text-align:left;justify-content:flex-start;text-decoration:underline;text-underline-offset:4px}
+#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#141414;color:white;max-width:90%;padding:12px 20px;font:15px/1.6 var(--sans);z-index:3}
+#pick .bar{align-items:end;border-top:1px solid var(--line);padding:20px 0}
+.control{flex:1 1 220px}
+#strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:28px 18px}
+.frame{min-width:0;display:grid;gap:10px;align-content:start}
+.frame .preview{width:100%;height:clamp(260px,26vw,430px);background:#f4f4f4}
+.frame img{object-fit:contain;width:100%;height:100%}
+.frame strong{font:600 15px var(--sans);overflow-wrap:anywhere}
+.frame.picked .preview{outline:3px solid var(--red);outline-offset:2px}
+.frame .pair{flex-wrap:nowrap}
+.frame textarea{font-size:14px}
+#zoom{width:96vw;max-height:96vh;padding:12px}
+#zoom img{display:block;width:100%;height:80vh;object-fit:contain}
+#zoom .bottom{padding:4px 6px 8px;border:none;margin:0;flex-wrap:nowrap}
+@media(max-width:870px){
+ header{gap:4vw}.brand{font-size:1.55em}.actions{gap:2.7vw;font-size:1em}nav{gap:3vw;font-size:1.1em}
+ .row{grid-template-columns:7% 35% 24% 20% 10% 4%}.row span,.row .title{padding:0 .3em}
+}
+@media(max-width:680px){
+ body{width:91%}header{flex-wrap:wrap;padding-top:15px;gap:8px 6px}nav{order:3;gap:28px;width:100%}
+ .brand{font-size:1.45em}.actions{font-size:14px;gap:13px}.actions .primary{padding:.5em .68em}.actions svg{display:none}
+ .hero{align-items:stretch;flex-direction:column;gap:19px;margin:26px 0 15px}.search{width:100%}
+ .filters{font-size:16px;flex-wrap:wrap;justify-content:space-between;gap:0 1vw}.filters button{border-width:3px;padding:.64em 0}
+ .head{display:none}.row{grid-template-columns:32px 1fr auto 22px;grid-template-rows:auto auto auto;padding:16px 0;gap:4px}
+ .row span,.row .title{padding:0}.row .title{font-size:19px;grid-area:1/2/2/4}.row .index{grid-area:1/1;align-self:start;font-size:14px}
+ .row .author{grid-area:2/2/3/4;font-size:16px}.row .tags{grid-area:3/2;font-size:14px}.year{grid-area:3/3;font-size:14px;color:var(--muted)}.row .arrow{grid-area:1/4/4/5}
+ .entry{grid-template-columns:1fr}footer{font-size:14px}#strip{grid-template-columns:1fr}
+ .frame .preview{height:50vh}.bottom{gap:12px}.control{flex-basis:100%}.bar{gap:12px}.pair{gap:10px}
+}
+@media(max-width:365px){.actions{font-size:13px}.brand{font-size:1.28em}.filters{gap:0 1vw;font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">摄影手记</div>
+  <nav aria-label="工作区"><button id="toLib" aria-pressed="true">资料库</button><button id="toPick" aria-pressed="false">选片台</button></nav>
+  <div class="actions">
+    <button id="export"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M2 15v6h20v-6"/></svg><span>导出资料</span></button>
+    <button class="primary" id="add">＋ 收录资料</button>
+  </div>
+</header>
+<main>
+<section id="lib">
+  <div class="hero"><h1>资料库<span class="count" id="count" aria-live="polite"></span></h1>
+    <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></svg>
+    <input type="search" id="search" placeholder="搜索题名、作者、标签" aria-label="搜索题名、作者、标签"></label>
+  </div>
+  <div class="filters" id="filters" aria-label="资料分类"></div>
+  <div class="row head"><span>编号</span><span>题名</span><span>作者 / 项目</span><span>标签</span><span>年份</span></div>
+  <div id="rows"></div>
+</section>
+<section id="pick" hidden>
+  <div class="hero"><h1>选片台<span class="count" id="total"></span></h1><button id="chooseFolder">选择文件夹 →</button></div>
+  <div class="bar">
+    <label class="control">场次代号<input id="shoot" placeholder="例如 S001"></label>
+    <label class="control">这组照片的参考<select id="ref"></select></label>
+    <label class="control">筛选<select id="decision"></select></label>
+  </div>
+  <div id="strip"></div>
+  <p id="pickHint" class="empty"></p>
+  <input type="file" id="photos" multiple accept=".jpg,.jpeg,.png,.webp,.avif" hidden>
+  <input type="file" id="folder" multiple webkitdirectory hidden>
+</section>
+</main>
+<footer><span id="state">本地使用 · 修改后请导出保存</span>
+<button id="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V2M6 8l6-6 6 6M2 15v6h20v-6"/></svg><span>导入资料</span></button>
+<input type="file" id="upload" accept=".json,application/json" hidden></footer>
+<dialog id="detail" aria-label="资料详情"></dialog>
+<dialog id="editor" aria-label="编辑资料">
+  <div class="pair" style="justify-content:space-between"><h2 id="formTitle"></h2><button class="close" aria-label="关闭编辑">×</button></div>
+  <form id="form">
+    <div class="entry" id="fields"></div>
+    <p id="error" class="marked" role="alert"></p>
+    <div class="bottom"><span class="muted small">请导出 JSON 保留完整记录</span><button class="primary" type="submit">保存资料</button></div>
+  </form>
+</dialog>
+<dialog id="zoom" aria-label="查看直出照片"><div class="bottom"><strong id="filename"></strong><button class="close" aria-label="关闭大图">×</button></div><img alt="本地直出预览"></dialog>
+<div id="notice" hidden role="status"></div>
+<script type="application/json" id="seed">__LIBRARY_JSON__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const make=(tag,text='',cls='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;return node};
+const button=(text,click,cls='')=>{const b=make('button',text,cls);b.type='button';b.onclick=click;return b};
+const two=n=>String(n).padStart(2,'0');
+const types=['作者','作品','文献','开源工具'];
+const marks=['未选','入选','备选','暂缓'];
+const seed=JSON.parse($('seed').textContent);
+let library=seed,category='全部',picking=false,dirty=false,photosDirty=false,editing=null,timer;
+let photos=[],selectedRef='';
+const msg=(text)=>{clearTimeout(timer);$('notice').textContent=text;$('notice').hidden=false;timer=setTimeout(()=>$('notice').hidden=true,4200)};
+const cacheKey='photo-ref-v1/'+location.pathname;
+const byId=id=>library.find(item=>item.id===id);
+const safeURL=s=>{try{return /^https?:\/\/[^/]/i.test(s)&&!/[\\\s\x00-\x1f\x7f]/.test(s)&&!!new URL(s).hostname}catch{return false}};
+function validate(rows){
+  if(!Array.isArray(rows))throw Error('请选择导出的资料库 JSON');
+  const ids=new Set(),urls=new Set();
+  for(const r of rows){
+    if(!r||typeof r.id!=='string'||!/^[\w-]+$/.test(r.id)||ids.has(r.id)||!types.includes(r.type)||
+      !['title','author'].every(k=>typeof r[k]==='string'&&r[k].trim())||
+      !['tags','related'].every(k=>Array.isArray(r[k])&&r[k].every(v=>typeof v==='string'))||
+      Object.entries(r).some(([k,v])=>!['tags','related'].includes(k)&&typeof v!=='string'))throw Error('资料类型、题名、作者或编号有误');
+    if(r.url&&urls.has(r.url))throw Error('原始链接已存在，请编辑原条目');
+    for(const u of [r.url,r.evidenceUrl]) if(u&&!safeURL(u))throw Error('请填写完整的 HTTP 或 HTTPS 链接');
+    ids.add(r.id);urls.add(r.url);
+  }
+  for(const r of rows)if(r.related.some(key=>!ids.has(key)||key===r.id))throw Error('请核对关联条目编号');
+  return rows;
+}
+function readCache(){
+  try {
+    const draft=JSON.parse(localStorage.getItem(cacheKey));
+    if(!draft)return;
+    const next=validate(draft.records);
+    if(draft.base!==$('seed').textContent){
+      const oldSeed=validate(JSON.parse(draft.base));
+      const before=new Map(oldSeed.map(v=>[v.id,JSON.stringify(v)]));
+      const merged=new Map(seed.map(v=>[v.id,v]));
+      const conflicts=[];
+      for(const item of next){
+        const old=before.get(item.id),current=merged.get(item.id);
+        const local=JSON.stringify(item);
+        if(local===old)continue;
+        if(current&&JSON.stringify(current)!==old&&JSON.stringify(current)!==local)conflicts.push(item.title);
+        merged.set(item.id,item);
+      }
+      if(conflicts.length){
+        alert('本地和项目都修改了以下记录，将优先展示本地笔记。请导出并核对两个版本。\n'+conflicts.join('、'));
+      }
+      try{ library=validate(Array.from(merged.values())) }
+      catch{library=next;alert('新旧资料存在冲突，暂时保留本地版本。请导出后核对编号与网址。')}
+      dirty=true;return;
+    }
+    library=next;dirty=!!draft.dirty;
+  }catch{msg('浏览器缓存不可用，请使用 JSON 导入与导出')}
+}
+function saveCache(){
+  try{localStorage.setItem(cacheKey,JSON.stringify({base:$('seed').textContent,records:library,dirty}))}
+  catch{msg('当前浏览器无法保存本地缓存，请立即导出资料')}
+}
+function state(){
+  $('state').textContent=picking?'仅本机预览 · '+(photosDirty?'选片尚未导出':'清单不含图片'):(dirty?'有改动尚未导出 · 请导出保存':'本地使用 · 修改后请导出保存');
+}
+function change(next){
+  library=validate(next);dirty=true;saveCache();state();render();references();
+}
+function render(){
+  const words=$('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const labels={id:'编号',title:'题名',author:'作者',type:'类型',status:'状态',date:'日期',tags:'标签',note:'资料记录',practice:'练习',why:'个人笔记',related:'关联编号',url:'链接',checked:'核对日',evidenceUrl:'补充来源',license:'许可',platforms:'平台',favorite:'收藏'};
+  $('filters').replaceChildren();
+  for(const word of ['全部',...types,'我的收藏']){
+    const b=button(word,()=>{category=word;render()});
+    b.setAttribute('aria-pressed',word===category);$('filters').append(b);
+  }
+  const fragment=document.createDocumentFragment();let n=0;
+  library.forEach((r,i)=>{
+    if(category!=='全部'&&(category==='我的收藏'?r.favorite!=='1':category!==r.type))return;
+    const hits=words.map(word=>Object.entries(r).filter(([k,v])=>
+      (Array.isArray(v)?v.join(' '):v).toLowerCase().includes(word)).map(([k])=>labels[k]||k));
+    if(hits.some(h=>!h.length))return;
+    const item=button('',()=>detail(r),'row');
+    const cells=[['index',two(i+1)],['title',r.title],['author',r.author],['tags',r.tags.join(' · ')||'—'],['year',r.date?.slice(0,4)||'—'],['arrow','→']];
+    for(const [key,val] of cells)item.append(make('span',val,key));
+    if(words.length){
+      const matches=words.map((w,i)=>w+' → '+hits[i].join('、')).join(' / ');
+      item.querySelector('.title').append(make('small',matches+(r.favorite==='1'?' · 已收藏':''),'hit'));
+    }
+    fragment.append(item);n++;
+  });
+  if(!n)fragment.append(make('p',category==='我的收藏'?'没有匹配的收藏。打开条目后可加入收藏。':'未找到匹配项，试试减少关键词或切换分类。','empty'));
+  $('count').textContent=two(n);$('rows').replaceChildren(fragment);
+}
+$('search').oninput=render;
+function detail(r){
+  const d=$('detail');d.replaceChildren();
+  const top=make('div','','pair');top.style.justifyContent='space-between';
+  top.append(make('span',[r.type,r.status,r.favorite==='1'?'已收藏':'',r.id].filter(Boolean).join(' · '),'muted small'),button('×',()=>d.close(),'close'));
+  top.lastChild.setAttribute('aria-label','关闭详情');
+  d.append(top,make('h2',r.title),make('p',[r.author,r.date,...r.tags].filter(Boolean).join('  ·  '),'small muted'));
+  const links=make('div','','pair');links.style.marginTop='1em';
+  for(const [url,text] of [[r.url,'打开原始出处 ↗'],[r.evidenceUrl,'核对来源 ↗']]){
+    if(!url)continue;
+    const a=make('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
+  }
+  d.append(links);
+  for(const [key,title] of [['note','记录与来源'],['why','我为什么喜欢'],['practice',r.type==='开源工具'?'试用方法':'观察与试拍'],['platforms','平台'],['license','许可']]){
+    if(r[key])d.append(make('h3',title),make('p',r[key]));
+  }
+  const linked=library.filter(other=>r.related.includes(other.id)||other.related.includes(r.id));
+  if(linked.length){
+    d.append(make('h3','关联资料'));
+    for(const other of linked){const p=make('p');p.append(button(other.title,()=>detail(other),'link'));d.append(p)}
+  }
+  if(r.checked)d.append(make('p','\n资料核对日  '+r.checked,'small muted'));
+  const bar=make('div','','bottom');
+  const fav=button(r.favorite==='1'?'移出收藏':'加入收藏',()=>{
+    const edited={...r,favorite:r.favorite==='1'?'0':'1'};
+    change(library.map(x=>x.id===r.id?edited:x));detail(edited);
+  });
+  bar.append(fav,button('编辑笔记',()=>{d.close();edit(r)}));
+  if(r.type!=='开源工具')bar.append(button('用作选片参考 →',()=>{
+    if(photos.length&&selectedRef!==r.id)photosDirty=true;
+    selectedRef=r.id;d.close();switchPage(true)
+  },'primary'));
+  d.append(bar);if(!d.open)d.showModal();d.scrollTop=0;
+}
+const fieldList=[
+ ['type','类型','select'],['status','状态'],['title','题名或作者昵称 *','wide'],['author','作者 / 项目 / 发布平台 *'],['date','作品或发布日期'],
+ ['url','原始链接','wide'],['tags','标签，用逗号分隔','wide'],['why','我为什么喜欢','area'],['note','记录与来源','area'],
+ ['practice','观察与试拍 / 工具试用','area'],['related','关联编号，用逗号分隔','wide'],['evidenceUrl','补充来源','wide'],
+ ['platforms','适用平台'],['license','许可']
+];
+const fields=new Map();
+for(const [key,label,kind] of fieldList){
+  const box=make('label',label,['area','wide'].includes(kind)?'wide':'');
+  const node=make(kind==='area'?'textarea':kind==='select'?'select':'input');
+  if(kind==='select')for(const type of types)node.add(new Option(type,type));
+  if(['url','evidenceUrl'].includes(key))node.type='url';
+  if(key==='title'||key==='author')node.required=true;
+  node.name=key;box.append(node);$('fields').append(box);fields.set(key,node);
+}
+function toggleToolFields(){
+  for(const k of ['license','platforms'])fields.get(k).parentElement.hidden=fields.get('type').value!=='开源工具';
+}
+fields.get('type').onchange=toggleToolFields;
+function edit(r){
+  editing=r;$('error').textContent='';$('formTitle').textContent=r?'编辑资料':'收录资料';
+  for(const [k,n] of fields){
+    const val=r?.[k]??({type:types.includes(category)?category:'作品',status:'自录'}[k]||'');
+    n.value=Array.isArray(val)?val.join('，'):val;
+  }
+  toggleToolFields();$('editor').showModal();$('editor').scrollTop=0;fields.get('title').focus();
+}
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const entry=editing?{...editing}:{id:'ref-'+crypto.getRandomValues(new Uint32Array(2)).join('-')};
+  for(const [k,n] of fields){
+    const v=n.value.trim();
+    entry[k]=['tags','related'].includes(k)?[...new Set(v.split(/[,，、\n]/).map(s=>s.trim()).filter(Boolean))]:v;
+  }
+  if(entry.type!=='开源工具'){delete entry.platforms;delete entry.license}
+  try{
+    change(editing?library.map(r=>r.id===entry.id?entry:r):[entry,...library]);
+    $('editor').close();category='全部';$('search').value='';render();detail(entry);
+  }catch(err){$('error').textContent=err.message}
+};
+for(const el of document.querySelectorAll('dialog .close'))el.onclick=()=>el.closest('dialog').close();
+function references(){
+  const select=$('ref');select.replaceChildren(new Option('暂不关联',''));
+  for(const r of library)if(r.type!=='开源工具')select.add(new Option(r.title+' · '+r.author,r.id));
+  if(selectedRef&&!byId(selectedRef))select.add(new Option('待核对编号 '+selectedRef,selectedRef));
+  select.value=selectedRef;
+}
+function switchPage(show){
+  picking=show;$('pick').hidden=!show;$('lib').hidden=show;
+  $('toLib').setAttribute('aria-pressed',!show);$('toPick').setAttribute('aria-pressed',show);
+  $('add').textContent=show?'＋ 选择照片':'＋ 收录资料';
+  $('export').querySelector('span').textContent=show?'导出选片':'导出资料';
+  $('import').querySelector('span').textContent=show?'导入选片':'导入资料';
+  if(show){references();gallery()}state();window.scrollTo(0,0);
+}
+$('toLib').onclick=()=>switchPage(false);$('toPick').onclick=()=>switchPage(true);
+$('add').onclick=()=>picking?$('photos').click():edit(null);
+$('chooseFolder').onclick=()=>$('folder').click();
+function markDirty(){photosDirty=true;state()}
+$('ref').onchange=()=>{selectedRef=$('ref').value;markDirty()};
+$('shoot').oninput=markDirty;
+for(const k of ['全部',...marks])$('decision').add(new Option(k,k));
+$('decision').onchange=gallery;
+function release(){for(const item of photos)URL.revokeObjectURL(item.src)}
+function mayReplace(){return !photosDirty||confirm('本次选片尚未导出。确定放弃并重新选择吗？')}
+function loadFiles(input){
+  const files=Array.from(input.files);input.value='';
+  const eligible=files.filter(f=>/\.(jpe?g|png|webp|avif)$/i.test(f.name)&&!f.name.startsWith('._'));
+  if(!eligible.length)return msg('未找到支持的照片，请选择 JPEG、PNG、WebP 或 AVIF。');
+  const paths=eligible.map(f=>f.webkitRelativePath||f.name);
+  if(new Set(paths).size!==paths.length)return msg('存在同名照片。请按共同上级文件夹选择，以区分相对路径。');
+  if(!mayReplace())return;
+  if(photos.length)$('shoot').value='';
+  release();
+  photos=eligible.map((f,i)=>({path:paths[i],bytes:f.size,src:URL.createObjectURL(f),mark:'未选',reason:''}));
+  $('decision').value='全部';photosDirty=true;gallery();
+  if(files.length>eligible.length)msg('已略过 '+(files.length-eligible.length)+' 个不支持的文件，RAW 可用只读盘点工具清点。');
+}
+for(const id of ['photos','folder'])$(id).onchange=()=>loadFiles($(id));
+function gallery(){
+  const filter=$('decision').value;
+  const visible=photos.filter(p=>filter==='全部'||p.mark===filter);
+  $('total').textContent=two(visible.length);$('strip').replaceChildren();
+  $('pickHint').hidden=visible.length>0;
+  $('pickHint').textContent=photos.length?'没有符合筛选的照片。':'选择一组直出照片，记录取舍并导出清单。仅在本机预览 JPEG、PNG、WebP 或 AVIF。';
+  for(const p of visible){
+    const frame=make('article','','frame'+(p.mark==='入选'?' picked':''));
+    const preview=button('',()=>{const z=$('zoom');z.querySelector('img').src=p.src;$('filename').textContent=p.path;z.showModal()},'preview');
+    const img=make('img');img.alt=p.path;img.loading='lazy';img.decoding='async';
+    img.onerror=()=>{preview.textContent='浏览器无法预览此文件';preview.disabled=true};
+    img.src=p.src;preview.append(img);
+    const mark=make('select');mark.setAttribute('aria-label','取舍 '+p.path);
+    for(const v of marks)mark.add(new Option(v,v));mark.value=p.mark;
+    mark.onchange=()=>{
+      p.mark=mark.value;markDirty();frame.classList.toggle('picked',p.mark==='入选');
+      if(filter!=='全部')gallery();
+    };
+    const note=make('textarea');note.rows=2;note.value=p.reason;note.placeholder='相邻两张之间，是什么决定了取舍？';
+    note.setAttribute('aria-label','取舍理由 '+p.path);note.oninput=()=>{p.reason=note.value;markDirty()};
+    frame.append(preview,make('strong',p.path),mark,note);$('strip').append(frame);
+  }
+  state();
+}
+function download(name,data){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const a=make('a');a.href=url;a.download=name+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$('export').onclick=()=>{
+  if(!picking){download('摄影资料库',library);dirty=false;saveCache()}
+  else{
+    if(!photos.length)return msg('请先选择照片');
+    const shoot=$('shoot').value.trim();
+    if(!shoot){$('shoot').focus();return msg('请输入场次代号，避免混淆同名文件')}
+    const items=photos.map(({path,bytes,mark,reason})=>({path,bytes,mark,reason}));
+    download('直出选片',{format:'photo-picks-v1',shoot,reference:selectedRef,items});photosDirty=false;
+  }
+  state();msg('已请求下载，请核对下载目录里的 JSON 文件。');
+};
+function restorePicks(data){
+  if(!photos.length)throw Error('请先选择原来的同组照片，再导入选片清单');
+  if(data?.format!=='photo-picks-v1'||typeof data.shoot!=='string'||!data.shoot.trim()||typeof data.reference!=='string'||!Array.isArray(data.items))throw Error('请使用选片台导出的 JSON');
+  const map=new Map(data.items.map(p=>[p.path,p]));
+  if(map.size!==photos.length||data.items.length!==photos.length||!photos.every(p=>{
+    const x=map.get(p.path);return x&&x.bytes===p.bytes&&marks.includes(x.mark)&&typeof x.reason==='string'
+  }))throw Error('清单与当前文件的路径、大小或数量不一致。请用原来的方式重新选择同组文件。');
+  if(!confirm('将恢复场次 '+data.shoot+' 的 '+photos.length+' 条选片记录，并替换当前取舍。已核对文件路径与大小，请确认原片相同。'))return;
+  for(const p of photos){const x=map.get(p.path);p.mark=x.mark;p.reason=x.reason}
+  $('shoot').value=data.shoot;selectedRef=data.reference;photosDirty=false;
+  $('decision').value='全部';references();gallery();msg('已恢复本组选片记录');
+}
+function importLibrary(data){
+  const rows=validate(data);
+  if(!rows.length)throw Error('文件中没有资料');
+  const map=new Map(library.map(r=>[r.id,r]));let added=0,updated=0;
+  for(const r of rows){
+    const old=map.get(r.id);
+    if(!old)added++;else if(JSON.stringify(old)!==JSON.stringify(r))updated++;
+    map.set(r.id,r);
+  }
+  const next=validate([...map.values()]);
+  if(!added&&!updated)return msg('所有资料均已存在');
+  if(!confirm('将新增 '+added+' 条，并以导入内容覆盖 '+updated+' 条同编号记录。其他条目保留。请先导出需要保留的旧笔记，确认继续吗？'))return;
+  category='全部';$('search').value='';change(next);msg('合并完成，请导出新的资料库。');
+}
+$('import').onclick=()=>$('upload').click();
+$('upload').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const isPick=picking;e.target.value='';
+  try{const data=JSON.parse(await file.text());isPick?restorePicks(data):importLibrary(data)}
+  catch(err){msg(err instanceof SyntaxError?'JSON 文件无法解析':err.message)}
+};
+window.addEventListener('beforeunload',e=>{if(photosDirty||dirty){e.preventDefault();e.returnValue=true}});
+validate(seed);readCache();render();state();
+</script>
+</body>
+</html>
