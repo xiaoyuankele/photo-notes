@@ -14,12 +14,25 @@ export function Stars({ value, onChange }: { value: number; onChange: (n: number
   </span>
 }
 
-export function Exif({ item }: { item: Item }) {
+export function exposure(item: Item) {
   const iso = item.iso && !/^iso/i.test(item.iso) ? 'ISO ' + item.iso : item.iso
-  const data = [item.focal, item.aperture, item.shutter, iso, item.camera, item.lens, item.captured]
-    .filter(Boolean).join('  ·  ')
-  return <span className="pc-exif" title={data}>{data || '未读取到拍摄参数'}</span>
+  return [item.focal, item.aperture, item.shutter, iso].filter(Boolean).join(' · ')
 }
+
+export function Exif({ item }: { item: Item }) {
+  const settings = exposure(item)
+  const details = [item.captured, item.camera, item.lens].filter(Boolean).join(' · ')
+  const data = [settings, details].filter(Boolean).join(' · ')
+  return <span className="pc-exif" title={data}>
+    <span>{settings || details || '未读取到拍摄参数'}</span>
+    {settings && details && <span>{details}</span>}
+  </span>
+}
+
+export const rawPixelHint = '1:1 按机内 JPEG 预览的实际像素显示，RAW 原始分辨率可能更高'
+export const rawPreviewHint = (item: Item) => item.companion
+  ? '未能读取 RAW 内嵌预览，可查看配对 JPEG 或重新扫描场次'
+  : '未能读取 RAW 内嵌预览，请在场次菜单中重新扫描'
 
 type Props = {
   left: Item
@@ -52,7 +65,7 @@ function placement(view: View, box: Size, natural: Size) {
 
 function stageMessage(item: Item) {
   if (item.missing) return '原片暂时不可用，请检查文件夹后重新扫描'
-  if (item.preview === 'none' && item.raw) return '这份 RAW 没有可用的内嵌预览'
+  if (item.preview === 'none' && item.raw) return rawPreviewHint(item)
   if (item.preview === 'invalid') return '无法解码，请检查原文件'
   return ''
 }
@@ -71,7 +84,7 @@ export function Frame({ item, version, view, setView }: FrameProps) {
   const [failed, setFailed] = useState(false)
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
   const message = version ? (failed ? '无法读取成片，请检查版本文件' : '')
-    : stageMessage(item) || (failed ? '无法显示大图，请检查原片位置和文件格式' : '')
+    : stageMessage(item) || (failed ? item.raw ? rawPreviewHint(item) : '无法显示大图，请检查原片位置和文件格式' : '')
 
   useLayoutEffect(() => {
     const el = root.current!
@@ -142,7 +155,7 @@ export function Frame({ item, version, view, setView }: FrameProps) {
         onError={() => setFailed(true)}
         onLoad={e => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
         style={pos ? { width: pos.width, height: pos.height, left: pos.left, top: pos.top } : { visibility: 'hidden' }} />
-      {pos && <small>{item.raw && 'RAW 内嵌预览 · '}{Math.round(pos.ratio * 100)}%</small>}
+      {pos && <small>{item.raw && natural && `RAW 内嵌预览 · ${natural.w} × ${natural.h} · `}{Math.round(pos.ratio * 100)}%</small>}
     </>}
   </div>
 }
@@ -183,7 +196,7 @@ export default function PhotoCompare({ left, right, items, onClose, onEdit, stat
       <button type="button" onClick={() => zoom(.8)} aria-label="缩小"><Minus /></button>
       <button type="button" onClick={() => zoom(1.25)} aria-label="放大"><Plus /></button>
       <button type="button" aria-pressed={view.pixel && view.zoom === 1}
-        onClick={() => setView(v => ({ ...v, pixel: true, zoom: 1 }))} title="每个图像像素对应一个屏幕像素">1:1</button>
+        onClick={() => setView(v => ({ ...v, pixel: true, zoom: 1 }))} title={a.raw || b.raw ? rawPixelHint : '每个图像像素对应一个屏幕像素'}>1:1</button>
       <button type="button" aria-pressed={!view.pixel && view.zoom === 1}
         onClick={() => setView(fit)} title="复位缩放与位置"><Maximize />适应窗口</button>
       <button type="button" aria-label="关闭对照" title="返回选片台 (Esc)" onClick={onClose}><X /></button>

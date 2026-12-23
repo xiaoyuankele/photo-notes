@@ -4,7 +4,7 @@ import {
   ImageOff, Maximize, MessageSquareText, PencilLine, X
 } from 'lucide-react'
 import type { Item, Session } from './api'
-import { Exif, Stars } from './PhotoCompare'
+import { Exif, rawPixelHint, rawPreviewHint, Stars } from './PhotoCompare'
 import EditWorkspace from './EditWorkspace'
 import './loupe.css'
 
@@ -51,7 +51,7 @@ function unavailable(item: Item, session?: Session) {
   if (session?.offline) return '原片离线，请连接硬盘'
   if (item.missing) return '未找到原片，请检查文件夹后重新扫描'
   if (item.preview === 'invalid') return '无法解码，请检查文件'
-  if (item.raw && item.preview === 'none') return '此 RAW 没有可用的内嵌预览'
+  if (item.raw && item.preview === 'none') return rawPreviewHint(item)
   return ''
 }
 
@@ -106,7 +106,8 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
   const [natural, setNatural] = useState<Size>()
   const [failed, fail] = useState(false)
   const [view, setView] = useState(centered)
-  const message = unavailable(item, owner(item)) || (failed ? '无法读取图片，请核对原片位置和格式' : '')
+  const failure = item.raw ? rawPreviewHint(item) : '无法读取图片，请核对原片位置和格式'
+  const message = unavailable(item, owner(item)) || (failed ? failure : '')
   const pos = natural && box.width && box.height ? geometry(view, box, natural) : null
   const canPan = !!pos && (pos.width > box.width || pos.height > box.height)
   const pairText = item.raw ? '查看配对 JPEG' : '查看配对 RAW'
@@ -193,7 +194,7 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
       <button className="lu-edit" onClick={() => setEditing(item.id)} title="管理 PhotoCraft 编辑版本"><PencilLine/>编辑照片</button>
       <div className="lu-zoom">
         {pos && <span title={natural?.width + ' × ' + natural?.height}>{Math.round(pos.scale * 100)}%</span>}
-        <button title="原始大小（双击）" aria-label="原始大小" disabled={!pos} aria-pressed={view.scale === 1}
+        <button title={item.raw ? rawPixelHint : '原始大小（双击）'} aria-label="原始大小" disabled={!pos} aria-pressed={view.scale === 1}
           onClick={() => setView({ ...centered, scale: 1 })}>1:1</button>
         <button title="适应窗口" aria-label="适应窗口" disabled={!pos} aria-pressed={view.scale === 0}
           onClick={() => setView(centered)}><Maximize/></button>
@@ -232,7 +233,9 @@ export default function Loupe({ items, index, move, close, edit, compare, refere
     <div className="lu-bottom">
       {item.changed && <div className="lu-recheck">原片有变，请复核 · 原标记「{item.previousMark}」 · {item.previousStars || 0} 星　{item.previousReason}</div>}
       <div className="lu-controls">
-        {item.raw && <small>{item.preview === 'embedded' ? 'RAW 内嵌预览' : 'RAW'}</small>}
+        {item.raw && <small className="lu-source" title={natural && !message ? rawPixelHint : undefined}>
+          {natural && !message ? <>RAW 内嵌预览<span>{natural.width} × {natural.height}</span></> : 'RAW'}
+        </small>}
         <Exif item={item}/>
         <Stars value={item.stars} onChange={stars => edit(item, { stars })}/>
         <div className="ps-marks lu-marks" role="group" aria-label="选片状态">

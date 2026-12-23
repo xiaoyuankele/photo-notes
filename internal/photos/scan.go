@@ -75,18 +75,22 @@ func (f entry) unchanged() bool {
 	return f.old != nil && f.old.size == f.size && f.old.mtime == f.mtime
 }
 
-// loadIndex reads only the fields used by the incremental comparison. The
-// typically much larger EXIF payload never enters memory during a warm scan.
+// A stale reader version means metadata needs refreshing, not that the
+// underlying file changed. Keep entry.unchanged independent of the parser
+// so rereading an old RW2 never archives a decision or resets a rating.
 func loadIndex(ctx context.Context, db *sql.DB, id string) (map[string]*indexed, error) {
 	rows, err := db.QueryContext(ctx, `SELECT i.id,i.path,i.bytes,i.mtime,
-    m.item_id IS NOT NULL,COALESCE(m.missing,0),COALESCE(m.companion,''),
+    CASE WHEN lower(substr(i.path,-4))='.rw2' THEN
+       CASE WHEN json_valid(m.body) THEN coalesce(json_extract(m.body,'$.rw2Version'),0)>=? ELSE 0 END
+       ELSE m.item_id IS NOT NULL END,
+    COALESCE(m.missing,0),COALESCE(m.companion,''),
     (i.mark!='未选' OR i.reason!='' OR r.stars IS NOT NULL),
     COALESCE(h.digest,''),COALESCE(a.digest,'')
     FROM photo_items i LEFT JOIN photo_metadata m ON m.item_id=i.id
     LEFT JOIN photo_ratings r ON r.item_id=i.id
     LEFT JOIN photo_pick_hashes h ON h.item_id=i.id
     LEFT JOIN photo_anchors a ON a.item_id=i.id
-    WHERE i.session_id=?`, id)
+    WHERE i.session_id=?`, rw2Version, id)
 	if err != nil {
 		return nil, err
 	}

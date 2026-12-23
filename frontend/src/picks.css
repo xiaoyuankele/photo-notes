@@ -17,6 +17,7 @@ button.ps-thumbnail{width:100%;height:auto;aspect-ratio:1.3;display:flex;align-i
 .ps-thumbnail:focus-visible,.ps-active .ps-thumbnail{outline:2px solid #d67a3a;outline-offset:2px}
 .ps-thumbnail:hover{box-shadow:0 0 0 1px #777}
 .ps-unavailable{font:13px/1.6 var(--sans);color:#6b6257}
+.ps-unavailable small{display:block;font-size:11.5px;margin-top:2px}
 .ps-pin,.ps-pair{position:absolute;display:flex;align-items:center;justify-content:center;line-height:1;border-radius:4px;background:#181918bf;color:white}
 .ps-pin{top:7px;right:7px;width:29px;height:29px;opacity:0}
 .ps-mat:hover .ps-pin,.ps-pin:focus-visible,.ps-pin[aria-pressed=true]{opacity:1}

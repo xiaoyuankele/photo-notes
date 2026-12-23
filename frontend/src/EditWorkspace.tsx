@@ -4,7 +4,7 @@ import {
   ImageOff, Layers, LoaderCircle, Maximize, Minus, Plus, RefreshCw, ShieldCheck
 } from 'lucide-react'
 import { api, type EditState, type EditVersion, type Item } from './api'
-import { fit, Frame, scaledView } from './PhotoCompare'
+import { fit, Frame, rawPixelHint, scaledView } from './PhotoCompare'
 import './edit-workspace.css'
 
 type Props = {
@@ -101,7 +101,9 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
     return () => window.removeEventListener('keydown', key)
   })
 
-  const instructions = item.raw ? 'RAW 当前只提供预览。编辑请使用相机直出的 JPEG。'
+  const instructions = item.raw ? (companion
+    ? '如需编辑，请切换至配对 JPEG。'
+    : '这张 RAW 尚未配对 JPEG。编辑功能支持单独的 JPEG 和 PNG 文件。')
     : !supported ? '目前支持 JPEG、PNG 照片。'
     : current && !current.project ? '找不到编辑工程，请检查版本文件夹。'
     : !current && unavailable ? ''
@@ -122,7 +124,7 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
       <div className="ev-zoom">
         <button type="button" onClick={() => zoom(.8)} aria-label="缩小"><Minus/></button>
         <button type="button" onClick={() => zoom(1.25)} aria-label="放大"><Plus/></button>
-        <button type="button" aria-pressed={view.pixel && view.zoom === 1}
+        <button type="button" title={item.raw ? rawPixelHint : '原始大小'} aria-pressed={view.pixel && view.zoom === 1}
           onClick={() => setView(v => ({ ...v, pixel: true, zoom: 1 }))}>1:1</button>
         <button type="button" aria-pressed={!view.pixel && view.zoom === 1} aria-label="适应窗口"
           title="适应窗口" onClick={() => setView(fit)}><Maximize/></button>
@@ -130,7 +132,7 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
     </div>
     <section className="ev-preview" aria-label="版本预览" data-compare={compared}>
       {(!preview || compared) && <div className="ev-pane">
-        <div className="ev-label"><span>{item.raw ? 'RAW 内嵌预览' : '原片'}</span>
+        <div className="ev-label"><span>{item.raw ? 'RAW' : '原片'}</span>
           {current && !preview && <small>{draft ? '在 PhotoCraft 中查看草稿' : '成片暂时不可用'}</small>}
         </div>
         {blocked ? <p><ImageOff/>{blocked}</p> : <Frame item={item} view={view} setView={setView}/>}

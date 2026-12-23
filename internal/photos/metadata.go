@@ -18,16 +18,17 @@ import (
 )
 
 // Metadata is deliberately an allowlist. Position, camera serial numbers,
-// maker notes and embedded thumbnails do not enter the database.
+// raw maker notes and embedded thumbnails do not enter the database.
 type Metadata struct {
-	Captured string `json:"captured"`
-	Camera   string `json:"camera"`
-	Lens     string `json:"lens"`
-	Focal    string `json:"focal"`
-	Aperture string `json:"aperture"`
-	Shutter  string `json:"shutter"`
-	ISO      string `json:"iso"`
-	Preview  string `json:"preview"`
+	Captured   string `json:"captured"`
+	Camera     string `json:"camera"`
+	Lens       string `json:"lens"`
+	Focal      string `json:"focal"`
+	Aperture   string `json:"aperture"`
+	Shutter    string `json:"shutter"`
+	ISO        string `json:"iso"`
+	Preview    string `json:"preview"`
+	RW2Version int    `json:"rw2Version,omitempty"`
 }
 
 func isRaw(path string) bool {
@@ -40,6 +41,9 @@ func isRaw(path string) bool {
 
 func inspectFile(ctx context.Context, dir, relative string) Metadata {
 	invalid := Metadata{Preview: "invalid"}
+	if strings.EqualFold(filepath.Ext(relative), ".rw2") {
+		invalid.RW2Version = rw2Version
+	}
 	if ctx.Err() != nil {
 		return invalid
 	}
@@ -50,6 +54,7 @@ func inspectFile(ctx context.Context, dir, relative string) Metadata {
 	defer f.Close()
 	if isRaw(relative) {
 		m, _ := inspectRaw(ctx, f)
+		m.RW2Version = invalid.RW2Version
 		return m
 	}
 	cfg, format, err := image.DecodeConfig(io.LimitReader(f, 4<<20))
@@ -232,7 +237,10 @@ func inspectRaw(ctx context.Context, f *os.File) (Metadata, io.ReadSeeker) {
 	size := st.Size()
 	var hdr [92]byte
 	n, _ := f.ReadAt(hdr[:], 0)
+	panasonic := n >= 8 && string(hdr[:4]) == "IIU\x00"
 	switch {
+	case panasonic:
+		rw2Tags(f, size, int64(binary.LittleEndian.Uint32(hdr[4:])), fields, previews)
 	case n >= 92 && string(hdr[:16]) == "FUJIFILMCCD-RAW ":
 		previews["raf"] = jpegSpan{int64(binary.BigEndian.Uint32(hdr[84:])), int64(binary.BigEndian.Uint32(hdr[88:]))}
 	case n >= 12 && string(hdr[4:8]) == "ftyp" && string(hdr[8:12]) == "crx ":
@@ -285,6 +293,9 @@ func inspectRaw(ctx context.Context, f *os.File) (Metadata, io.ReadSeeker) {
 		}
 	}
 	view := io.NewSectionReader(f, best.start, best.length)
+	if lens, _ := fields["LensModel"].(string); panasonic && ctx.Err() == nil && strings.TrimSpace(lens) == "" {
+		fields["LensModel"] = rw2Lens(view)
+	}
 	// DSLR previews frequently have no EXIF of their own. Convey the container
 	// orientation without re-encoding pixels or modifying any camera files.
 	orientation := int(number(fields["Orientation"]))

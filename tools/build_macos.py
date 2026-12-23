@@ -8,13 +8,13 @@ import sys
 
 from notices import ROOT, go_notices, npm_notices, project_environment
 
-VERSION = '0.5.0'
+VERSION = '0.5.1'
 TAGS = 'production,purego'
 APP = '摄影手记.app/Contents/'
 PLIST = dict(
     CFBundleName='摄影手记', CFBundleDisplayName='摄影手记', CFBundleExecutable='PhotoNotes',
     CFBundleIdentifier='studio.photo.notes', CFBundleInfoDictionaryVersion='6.0',
-    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='8',
+    CFBundlePackageType='APPL', CFBundleShortVersionString=VERSION, CFBundleVersion='9',
     NSHighResolutionCapable=True, NSPrincipalClass='NSApplication',
 )
 

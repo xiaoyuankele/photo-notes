@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Download, FolderOpen, FolderSearch,
 import {Sidebar,Find,Popover,FilterSelect} from './Shell'
 import Loupe from './Loupe'
 import { api, type Session, type Item, type ScanState } from './api'
-import PhotoCompare, { Stars } from './PhotoCompare'
+import PhotoCompare, { exposure, rawPreviewHint, Stars } from './PhotoCompare'
 import './picks.css'
 
 const marks = ['未选', '入选', '备选', '暂缓']
@@ -60,10 +60,13 @@ function SaveState() {
   </span> : <span role="status">{status}</span>
 }
 
-function Photo({ src, path, full = false }: { src: string; path: string; full?: boolean }) {
+function Photo({ src, item }: { src: string; item: Item }) {
   const [failed, setFailed] = useState(false)
+  if (item.raw && (item.preview === 'none' || failed)) return <span className="ps-unavailable" title={rawPreviewHint(item)}>
+    未能读取 RAW 预览<small>{item.companion ? '打开后可切换至配对 JPEG' : '请尝试重新扫描场次'}</small>
+  </span>
   return failed ? <span className="ps-unavailable">无法预览，请检查文件</span> :
-    <img src={src} loading={full ? 'eager' : 'lazy'} alt={path} draggable={false} onError={() => setFailed(true)} />
+    <img src={src} loading="lazy" alt={item.path} draggable={false} onError={() => setFailed(true)} />
 }
 
 const byName = new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'})
@@ -382,7 +385,6 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
 
   const disabled=!!busy||!!loading
   const canCompare=!!base&&!!candidate&&base.id!==candidate.id&&displayable(base)&&!owner(base)?.offline&&!disabled
-  const summary=(p:Item)=>[p.focal,p.aperture,p.shutter,p.iso&&'ISO '+p.iso].filter(Boolean).join(' · ')
   const extra=[date,stars,kind!=='直出优先',editFilter!=='全部状态'].filter(Boolean).length
   const pagination = pages > 1 && <div className="ps-pagination">
     <button aria-label="上一页" disabled={!page} onClick={() => move(start - pageSize)}><ArrowLeft /></button>
@@ -491,12 +493,13 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
           {filtered.slice(start,start+pageSize).map((item,n)=>{
             const active=index===start+n
             const edits=versions[item.id]
+            const settings=details?exposure(item):''
             return <div key={item.id} className={active?'ps-card ps-active':'ps-card'}>
               <div className="ps-mat">
                 <button className="ps-thumbnail" title={item.path} aria-label={'放大 '+item.path} onFocus={()=>setCursor(start+n)} onClick={()=>enlarge(start+n)}>
                   {owner(item)?.unlinked?<span className="ps-unavailable">等待定位原片</span>:
-                  item.missing?<span className="ps-unavailable">原片已缺失</span>:item.preview==='none'?<span className="ps-unavailable">RAW · 无内嵌预览</span>:item.preview==='invalid'?<span className="ps-unavailable">无法解码此文件</span>:
-                  <Photo key={version} src={url(item,'thumb')} path={item.path}/>}
+                  item.missing?<span className="ps-unavailable">原片已缺失</span>:item.preview==='invalid'?<span className="ps-unavailable">无法解码此文件</span>:
+                  <Photo key={version} src={url(item,'thumb')} item={item}/>}
                 </button>
                 {displayable(item)&&!owner(item)?.offline&&<button className="ps-pin" title={pinned===item.id?'取消固定':held?'与固定照片对照':'固定为对照左图'} aria-label={(held&&pinned!==item.id?'对照 ':'固定 ')+item.path} aria-pressed={pinned===item.id} onClick={()=>{
                   if(held&&pinned!==item.id){compareWith(held,item);return}
@@ -516,7 +519,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
                 </label>
               </div>
               <div className="ps-card-info"><Stars value={item.stars} onChange={stars=>{setCursor(start+n);edit(item,{stars})}}/><small title={item.captured}>{allSessions?owner(item)?.name:dateOf(item)}</small></div>
-              {details&&<div className="ps-params" title={[owner(item)?.name,item.camera,item.lens,summary(item)].filter(Boolean).join(' · ')}>{summary(item)||item.camera||'无拍摄参数'}</div>}
+              {details&&<div className="ps-params" title={[owner(item)?.name,item.captured,item.camera,item.lens,settings].filter(Boolean).join(' · ')}>{settings||item.camera||'未读取到拍摄参数'}</div>}
               {item.changed&&<button className="ps-check" onClick={()=>enlarge(start+n)}>请复核原标记「{item.previousMark}」 {item.previousStars||0} 星</button>}
             </div>
           })}
