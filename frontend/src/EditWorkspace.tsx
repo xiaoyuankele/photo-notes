@@ -21,6 +21,7 @@ const time = (s: string) => {
   })
 }
 const status = (v: EditVersion) => {
+  if (v.archived && v.working) return '待更新'
   if (v.ready) return '成片'
   if (v.archived) return '成片缺失'
   return v.project ? '草稿' : '工程缺失'
@@ -37,27 +38,36 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
   const [compared, compare] = useState(false)
   const [view, setView] = useState(fit)
   const [justSaved, setJustSaved] = useState(false)
-  const supported = !item.raw && /\.(jpe?g|png)$/i.test(item.path)
+  const [historyNo, setHistoryNo] = useState(0)
+  const [opened, setOpened] = useState('')
+  const rw2 = item.raw && /\.rw2$/i.test(item.path)
+  const supported = rw2 || (!item.raw && /\.(jpe?g|png)$/i.test(item.path))
   const current = state?.versions?.find(v => v.id === id)
+  const previous = current?.history?.find(v => v.revision === historyNo)
+  const shown = previous || current
   const draft = current && !current.archived
+  const working = current && (draft || current.working || current.id === opened)
+  const caption = current ? 'V' + current.number + (previous ? ' · 第 ' + previous.revision + ' 次收录' : '') : ''
+  const noPreview = rw2 && !item.missing && item.preview === 'none' && unavailable.includes('预览')
   const blocked = current?.sourceMismatch ? '原片离线或内容已变，请核对来源' : unavailable
-  const canCompare = !!current?.ready && !blocked
-  const canEdit = state?.available && (current ? current.project : !unavailable)
-  const preview = current?.ready ? {
-    src: '/edits/' + encodeURIComponent(item.id) + '/' + encodeURIComponent(current.id) + '/full',
-    label: '成片 V' + current.number
+  const canCompare = !!shown?.ready && !blocked
+  const canEdit = state?.available && (shown ? shown.project : (!unavailable || noPreview))
+  const preview = current && shown?.ready ? {
+    src: '/edits/' + encodeURIComponent(item.id) + '/' + encodeURIComponent(current.id) + '/full?revision=' + shown.revision,
+    label: '成片 ' + caption
   } : undefined
 
   // Each instance is scoped to a single original. Changing photos discards
   // the whole instance, including its in-flight responses and selected version.
-  function showVersion(next: string) {
+  function showVersion(next: string, revision = 0) {
+    setHistoryNo(revision)
     select(next)
     compare(false)
     setView(fit)
     setError('')
     setJustSaved(false)
   }
-  async function run(label: string, task: () => Promise<EditState | void>, finished = false) {
+  async function run(label: string, task: () => Promise<EditState | void>, kind: 'open'|'save'|'refresh' = 'open') {
     if (action) return
     setError('')
     setAction(label)
@@ -65,14 +75,16 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
       const next = await task()
       if (next) {
         setState(next)
-        showVersion(next.active)
-        setJustSaved(finished)
+        showVersion(kind==='refresh' && next.versions.some(v=>v.id===id) ? id : next.active)
+        if (kind==='save') setOpened('')
+        else if (!next.openFailed && kind==='open') setOpened(next.active)
+        setJustSaved(kind==='save')
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally { setAction('') }
   }
-  const reload = () => run('正在检测 PhotoCraft…', () => api.editState(item.id))
+  const reload = () => run('正在检测 PhotoCraft…', () => api.editState(item.id),'refresh')
   function back() {
     if (action) return
     if (compared) compare(false)
@@ -101,15 +113,18 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
     return () => window.removeEventListener('keydown', key)
   })
 
-  const instructions = item.raw ? (companion
+  const instructions = !supported && item.raw ? (companion
     ? '如需编辑，请切换至配对 JPEG。'
-    : '这张 RAW 尚未配对 JPEG。编辑功能支持单独的 JPEG 和 PNG 文件。')
-    : !supported ? '目前支持 JPEG、PNG 照片。'
+    : '暂不支持这种 RAW 的显影。可编辑独立的 JPEG、PNG 和松下 RW2。')
+    : !supported ? '目前支持 JPEG、PNG 和松下 RW2。'
+    : previous ? '历史收录只读。可从这份工程另建版本，保留当前 V' + current?.number + '。'
     : current && !current.project ? '找不到编辑工程，请检查版本文件夹。'
-    : !current && unavailable ? ''
-    : draft ? '在 PhotoCraft 按 ' + saveKeys + ' 保存工程，再回到这里收录成片。'
-    : current ? (justSaved ? '已收录。请关闭 PhotoCraft 中的草稿。' : '') + '可沿用 V' + current.number + ' 的图层和调整，另建版本。'
-    : '在 PhotoCraft 中编辑独立副本。按 ' + saveKeys + ' 保存后，回到这里收录成片。'
+    : !current && unavailable && !noPreview ? ''
+    : draft ? '在 PhotoCraft 按 ' + saveKeys + ' 保存，再回到这里收录成片。'
+    : working ? '在 PhotoCraft 按 ' + saveKeys + ' 保存，再更新 ' + caption + '。上一次收录可在历史中查看。'
+    : current ? (justSaved ? '已收录。' : '') + '继续编辑会沿用 ' + caption + ' 的图层和编号。另建版本会从已收录的工程开始。'
+    : rw2 ? '从 RW2 副本显影为 16 位工程。画幅和色彩可能与机内预览不同，成片保存为 PNG。'
+    : '用原片副本创建独立工程，保留原片。'
   const warning = [...new Set([
     preview && blocked, state?.message, current?.warning, id === state?.active && state?.warning
   ].filter(Boolean))].join('　')
@@ -118,13 +133,13 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
     <div className="ev-toolbar">
       <button type="button" onClick={close} disabled={!!action} title="返回大图"><ArrowLeft/>返回大图</button>
       <strong title={item.path}><bdi>{item.path.split('/').pop()}</bdi></strong>
-      {current?.ready && <button type="button" title={blocked || '对照原片与成片 (C)'}
+      {shown?.ready && <button type="button" title={blocked || '对照原片与成片 (C)'}
         disabled={!canCompare || !!action} aria-label="与原片对照" aria-pressed={compared}
         onClick={() => compare(!compared)}><Columns2/>{compared ? '退出对照' : '与原片对照'}</button>}
       <div className="ev-zoom">
         <button type="button" onClick={() => zoom(.8)} aria-label="缩小"><Minus/></button>
         <button type="button" onClick={() => zoom(1.25)} aria-label="放大"><Plus/></button>
-        <button type="button" title={item.raw ? rawPixelHint : '原始大小'} aria-pressed={view.pixel && view.zoom === 1}
+        <button type="button" title={item.raw && (!preview || compared) ? rawPixelHint : '原始大小'} aria-pressed={view.pixel && view.zoom === 1}
           onClick={() => setView(v => ({ ...v, pixel: true, zoom: 1 }))}>1:1</button>
         <button type="button" aria-pressed={!view.pixel && view.zoom === 1} aria-label="适应窗口"
           title="适应窗口" onClick={() => setView(fit)}><Maximize/></button>
@@ -132,14 +147,14 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
     </div>
     <section className="ev-preview" aria-label="版本预览" data-compare={compared}>
       {(!preview || compared) && <div className="ev-pane">
-        <div className="ev-label"><span>{item.raw ? 'RAW' : '原片'}</span>
+        <div className="ev-label"><span>{item.raw ? 'RAW 机内预览' : '原片'}</span>
           {current && !preview && <small>{draft ? '在 PhotoCraft 中查看草稿' : '成片暂时不可用'}</small>}
         </div>
         {blocked ? <p><ImageOff/>{blocked}</p> : <Frame item={item} view={view} setView={setView}/>}
       </div>}
       {preview && <div className="ev-pane">
         <div className="ev-label"><span>{preview.label}</span>{compared && <small>同步缩放与平移</small>}</div>
-        <Frame key={id} item={item} version={preview} view={view} setView={setView}/>
+        <Frame key={preview.src} item={item} version={preview} view={view} setView={setView}/>
       </div>}
     </section>
     <aside aria-label="版本管理" aria-busy={!!action}>
@@ -160,22 +175,32 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
       </div>
       <div className="ev-actions">
         {current && <div className="ev-folder">
-          <span>V{current.number} · {status(current)}</span>
+          <span>V{current.number} · {previous ? '历史' : status(current)}</span>
           <button type="button" aria-label="打开文件夹" title="打开版本文件夹" disabled={!!action}
-            onClick={() => run('正在打开文件夹…', () => api.openEditFolder(item.id, id))}><FolderOpen/>打开文件夹</button>
+            onClick={() => run('正在打开文件夹…', () => api.openRevisionFolder(item.id, id, shown?.revision || 0))}><FolderOpen/>打开文件夹</button>
         </div>}
+        {!!current?.history?.length && <label className="ev-history">收录历史
+          <select aria-label="收录历史" value={historyNo} disabled={!!action}
+            onChange={e=>showVersion(id,Number(e.target.value))}>
+            <option value={0}>最新 · 第 {current.revision} 次收录</option>
+            {current.history.map(h=><option key={h.revision} value={h.revision}>第 {h.revision} 次 · {time(h.finished)}{h.ready?'':'（成片缺失）'}</option>)}
+          </select>
+        </label>}
+        {current?.rawWidth && <small className="ev-raw-info">RW2 显影 · {current.rawWidth} × {current.rawHeight} · 初始 16 位</small>}
         {!action && (error || warning) && <p className="ev-warning" role="alert">{error || warning}</p>}
         {action && <p role="status"><LoaderCircle/>{action}</p>}
         {!action && !error && instructions && (!supported || state?.available) && <p>{instructions}</p>}
         {supported && state && <>
-          {draft && <button type="button" className="ev-secondary" disabled={!canEdit || !!action}
-            onClick={() => run('正在打开工程…', () => api.startEdit(item.id, id))}><ExternalLink/>继续编辑</button>}
-          {draft ? <button type="button" className="ev-primary" disabled={!canEdit || !!action}
-            onClick={() => run('正在生成成片…', () => api.finishEdit(item.id, id), true)}><Check/>收录成片</button>
-          : <button type="button" className="ev-primary" disabled={!canEdit || !!action}
-            onClick={() => run('正在创建工程…', () => api.startEdit(item.id, id))}><Plus/>新建版本</button>}
+          {current && !previous && <button type="button" className={working?'ev-secondary':'ev-primary'} disabled={!canEdit || !!action}
+            onClick={() => run('正在打开工程…', () => api.resumeEdit(item.id, id))}><ExternalLink/>继续编辑 V{current.number}</button>}
+          {current && !previous && <button type="button" className={working?'ev-primary':'ev-secondary'} disabled={!canEdit || !!action}
+            onClick={() => run('正在生成成片…', () => draft ? api.finishEdit(item.id,id) : api.updateEdit(item.id,id,current.revision), 'save')}>
+            <Check/>{draft ? '收录成片' : '更新 V'+current.number+' 成片'}</button>}
+          {!draft && <button type="button" className={current && !previous ? 'ev-branch' : 'ev-primary'} disabled={!canEdit || !!action}
+            onClick={() => run('正在创建工程…', () => previous ? api.forkRevision(item.id,id,previous.revision) : api.startEdit(item.id, id))}>
+              <Plus/>{previous ? '从历史另建版本' : current ? '另建版本' : rw2 ? '显影并编辑 RW2' : '新建版本'}</button>}
         </>}
-        {companion && <button type="button" className="ev-primary"
+        {companion && !current && <button type="button" className="ev-secondary"
           onClick={() => { close(); companion() }}>切换至配对 JPEG<ChevronRight/></button>}
       </div>
     </aside>

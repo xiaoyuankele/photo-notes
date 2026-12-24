@@ -18,11 +18,10 @@ import (
 type PhotoCraft struct {
 	root, gui, cli string
 	mu             sync.Mutex
-	open           map[string]bool
 }
 
 func NewPhotoCraft(root string) *PhotoCraft {
-	p := &PhotoCraft{root: filepath.Clean(root), open: make(map[string]bool)}
+	p := &PhotoCraft{root: filepath.Clean(root)}
 	dir := os.Getenv("PHOTO_NOTES_PHOTOCRAFT_DIR")
 	if dir == "" {
 		dir = filepath.Join(p.root, "editors", "photocraft")
@@ -212,9 +211,9 @@ func (p *PhotoCraft) Convert(ctx context.Context, input, output string) (string,
 		if to != ".png" {
 			args = append(args, "--quality", "95")
 		}
-	case image(from) && to == ".pcraft":
+	case (image(from) || from == ".rw2") && to == ".pcraft":
 	default:
-		return "", errors.New("仅支持 JPEG、PNG 与 PhotoCraft 工程之间的转换")
+		return "", errors.New("可由 JPEG、PNG 或 RW2 创建工程，成片支持 JPEG 和 PNG")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -238,36 +237,8 @@ func (p *PhotoCraft) Convert(ctx context.Context, input, output string) (string,
 	if !p.workFile(output, false) {
 		return "", errors.New("PhotoCraft 未生成有效的输出文件")
 	}
+	if from == ".rw2" {
+		return rawDiagnostics(string(log.data))
+	}
 	return log.message(false), nil
-}
-
-// Open starts only the native editor. Its exit never means that the project
-// was saved. The caller takes a separate snapshot when collecting a version.
-func (p *PhotoCraft) Open(project string) error {
-	if err := p.Available(); err != nil {
-		return err
-	}
-	if !strings.EqualFold(filepath.Ext(project), ".pcraft") || !p.workFile(project, false) {
-		return errors.New("找不到可编辑的 PhotoCraft 工程，请重新创建版本")
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.open[project] {
-		return errors.New("该工程已在 PhotoCraft 中打开，请切回编辑窗口")
-	}
-	cmd := exec.Command(p.gui, "--new-instance", "--", project)
-	if err := p.command(cmd); err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
-		return errors.New("无法打开 PhotoCraft，请检查程序安装及运行权限")
-	}
-	p.open[project] = true
-	go func() {
-		_ = cmd.Wait()
-		p.mu.Lock()
-		delete(p.open, project)
-		p.mu.Unlock()
-	}()
-	return nil
 }

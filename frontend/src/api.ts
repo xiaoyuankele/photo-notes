@@ -19,15 +19,18 @@ export type Item={
 export type ScanState={token:string;phase:string;done:number;total:number;updated:number;reused:number;running:boolean;cancelled:boolean;error:string;session?:Session}
 export type EditVersion={
   id:string;number:number;created:string;finished:string
+  revision:number;working:boolean;history:{revision:number;finished:string;ready:boolean;project:boolean}[]
+  rawWidth?:number;rawHeight?:number
   ready:boolean;project:boolean;archived:boolean;sourceMismatch:boolean;warning:string
 }
 export type EditState={
+  openFailed:boolean
   available:boolean;message:string;versions:EditVersion[];active:string;warning:string
 }
 type Report={added:number;updated:number;skipped:number;conflicts:string[]}
 const invoke=<T,>(method:string,...args:unknown[]):Promise<T> => Call.ByName('main.Studio.'+method,...args) as Promise<T>
 export const api={
-  editIndex:()=>invoke<Record<string,{drafts:number;results:number}>>('EditIndex'),
+  editIndex:()=>invoke<Record<string,{drafts:number;results:number;pending:number}>>('EditIndex'),
   list:()=>invoke<Entry[]>('Records'),
   save:(entry:Entry)=>invoke<Entry>('Save',entry),
   pickImages:()=>invoke<string[]>('PickImages'),
@@ -56,6 +59,11 @@ export const api={
   setPick:(id:string,mark:string,reason:string)=>invoke<void>('SetPick',id,mark,reason),
   review:(id:string,mark:string,reason:string,stars:number)=>invoke<void>('Review',id,mark,reason,stars),
   editState:(id:string)=>invoke<EditState>('EditState',id),
+  editSelected:(id:string)=>invoke<EditState>('EditSelected',id),
+  updateEdit:(id:string,version:string,revision:number)=>invoke<EditState>('UpdateEdit',id,version,revision),
+  resumeEdit:(id:string,version:string)=>invoke<EditState>('ResumeEdit',id,version),
+  forkRevision:(id:string,version:string,revision:number)=>invoke<EditState>('ForkRevision',id,version,revision),
+  openRevisionFolder:(id:string,version:string,revision:number)=>invoke<void>('OpenRevisionFolder',id,version,revision),
   startEdit:(id:string,baseVersion:string)=>invoke<EditState>('StartEdit',id,baseVersion),
   finishEdit:(id:string,version:string)=>invoke<EditState>('FinishEdit',id,version),
   openEditFolder:(id:string,version:string)=>invoke<void>('OpenEditFolder',id,version),

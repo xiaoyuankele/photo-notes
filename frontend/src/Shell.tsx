@@ -60,7 +60,9 @@ function Hotkeys({close}:{close:()=>void}){
     ['选片台',['← → ↑ ↓','切换照片或换行'],['Space','打开或收起大图'],['1  2  3','入选、备选、暂缓'],['0','清除取舍'],['Shift + 1–5','评一至五星'],['Shift + 0','清除星级'],['C','双图对照']],
     ['常用操作',['Ctrl + K','聚焦搜索框'],['Ctrl + N','收录资料'],['Ctrl + V','从剪贴板收录图片'],['Ctrl + Enter','保存资料'],['\\','收起或展开侧栏'],['?','查看快捷键'],['Esc','关闭当前浮层']],
     ['双图对照',['←  →','切换右图'],['+  −','同步缩放'],['双击','1:1 与适应窗口切换']],
-    ['单图浏览',['F','显示或隐藏胶片条'],['N','记录选片理由'],['+  −','放大或缩小']]
+    ['单图浏览',['F','显示或隐藏胶片条'],['N','记录选片理由'],['+  −','放大或缩小']],
+    ['多选与编辑',[navigator.platform.startsWith('Mac')?'⌘ + 单击':'Ctrl + 单击','逐张选择或取消'],['Shift + 单击','选择连续照片'],[navigator.platform.startsWith('Mac')?'⌘ + A':'Ctrl + A','全选筛选结果']],
+    ['编辑队列',['E','编辑所选或当前照片'],['Esc','取消选择或剩余任务']]
   ] as const
   return createPortal(<dialog className="keys-dialog" ref={d} onCancel={close}><div className="dialog-head"><h2>快捷键</h2><button aria-label="关闭快捷键" onClick={close}><X/></button></div>
   <div>{blocks.map(([name,...entries])=><section key={name}><h3>{name}</h3>{entries.map(([key,action])=><div key={key}>{action}<kbd>{key}</kbd></div>)}</section>)}</div></dialog>,document.body)

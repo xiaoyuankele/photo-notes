@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,11 @@ type Engine interface {
 	Open(string) error
 }
 type Version struct {
+	Revision       int        `json:"revision"`
+	History        []Revision `json:"history"`
+	Working        bool       `json:"working"`
+	RawWidth       int        `json:"rawWidth,omitempty"`
+	RawHeight      int        `json:"rawHeight,omitempty"`
 	original       string
 	SourceMismatch bool   `json:"sourceMismatch"`
 	ID             string `json:"id"`
@@ -37,11 +43,12 @@ type Version struct {
 	Warning        string `json:"warning"`
 }
 type State struct {
-	Available bool      `json:"available"`
-	Message   string    `json:"message"`
-	Versions  []Version `json:"versions"`
-	Active    string    `json:"active"`
-	Warning   string    `json:"warning"`
+	OpenFailed bool      `json:"openFailed"`
+	Available  bool      `json:"available"`
+	Message    string    `json:"message"`
+	Versions   []Version `json:"versions"`
+	Active     string    `json:"active"`
+	Warning    string    `json:"warning"`
 }
 
 // Moved shoots retain their item IDs. Compare with the actual source bytes
@@ -64,16 +71,21 @@ type Store struct {
 // A small, self-contained manifest travels with the project when edits are
 // backed up separately. Never interpret manifest values as arbitrary paths.
 type record struct {
-	Item     string `json:"item"`
-	ID       string `json:"id"`
-	Number   int    `json:"number"`
-	Parent   string `json:"parent,omitempty"`
-	Created  string `json:"created"`
-	Finished string `json:"finished,omitempty"`
-	Ext      string `json:"extension"`
-	Original string `json:"originalSHA256"`
-	Project  string `json:"projectSHA256"`
-	Warning  string `json:"warning,omitempty"`
+	Revision     int    `json:"revision,omitempty"`
+	BaseRevision int    `json:"baseRevision,omitempty"`
+	Label        string `json:"label,omitempty"`
+	RawWidth     int    `json:"rawWidth,omitempty"`
+	RawHeight    int    `json:"rawHeight,omitempty"`
+	Item         string `json:"item"`
+	ID           string `json:"id"`
+	Number       int    `json:"number"`
+	Parent       string `json:"parent,omitempty"`
+	Created      string `json:"created"`
+	Finished     string `json:"finished,omitempty"`
+	Ext          string `json:"extension"`
+	Original     string `json:"originalSHA256"`
+	Project      string `json:"projectSHA256"`
+	Warning      string `json:"warning,omitempty"`
 }
 
 var (
@@ -87,11 +99,13 @@ var (
 func (m record) stem() string { return fmt.Sprintf("V%02d", m.Number) }
 func (m record) project(dir string) string {
 	if m.Finished != "" {
-		return filepath.Join(dir, "saved", m.stem()+".pcraft")
+		return filepath.Join(snapshotDir(dir, m.Revision), m.stem()+".pcraft")
 	}
-	return filepath.Join(dir, m.stem()+"-draft.pcraft")
+	return m.draft(dir)
 }
-func (m record) output(dir string) string { return filepath.Join(dir, "saved", m.stem()+m.Ext) }
+func (m record) output(dir string) string {
+	return filepath.Join(snapshotDir(dir, m.Revision), m.stem()+m.Ext)
+}
 
 func directory(dir string, create bool) error {
 	if create {
@@ -131,16 +145,16 @@ func regular(path string) bool {
 	info, e := os.Lstat(path)
 	return e == nil && info.Mode().IsRegular() && info.Size() > 0
 }
-func readRecord(dir, item, id string) (record, error) {
+func readRevision(dir, item, id string, revision int) (record, error) {
 	var r record
 	file := filepath.Join(dir, "draft.json")
-	saved := filepath.Join(dir, "saved")
-	err := directory(saved, false)
-	archived := err == nil
+	archived := revision > 0
 	if archived {
+		saved := snapshotDir(dir, revision)
+		if err := directory(saved, false); err != nil {
+			return r, badVersion
+		}
 		file = filepath.Join(saved, "version.json")
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return r, err
 	}
 	if !regular(file) {
 		return r, badVersion
@@ -154,6 +168,12 @@ func readRecord(dir, item, id string) (record, error) {
 		r.Item != item || r.ID != id || r.Number < 1 || r.Number > 1000000 ||
 		(r.Ext != ".jpg" && r.Ext != ".png") || !digest.MatchString(r.Original) ||
 		!digest.MatchString(r.Project) || archived != (r.Finished != "") {
+		return record{}, badVersion
+	}
+	if archived && r.Revision == 0 && revision == 1 {
+		r.Revision = 1
+	}
+	if r.Revision != revision || r.Label != "" && safeBase(r.Label) != r.Label {
 		return record{}, badVersion
 	}
 	return r, nil
@@ -178,6 +198,7 @@ func (s Store) State(item string) (State, error) {
 type Summary struct {
 	Drafts  int `json:"drafts"`
 	Results int `json:"results"`
+	Pending int `json:"pending"`
 }
 
 // Read only edit metadata for gallery badges, never photo contents. Cost is
@@ -205,13 +226,16 @@ func (s Store) Index() (map[string]Summary, error) {
 		}
 		var counts Summary
 		for _, v := range state.Versions {
+			if v.Working {
+				counts.Pending++
+			}
 			if v.Ready {
 				counts.Results++
 			} else if !v.Archived && v.Project {
 				counts.Drafts++
 			}
 		}
-		if counts.Results > 0 || counts.Drafts > 0 {
+		if counts.Results > 0 || counts.Drafts > 0 || counts.Pending > 0 {
 			out[item.Name()] = counts
 		}
 	}
@@ -239,7 +263,7 @@ func (s Store) list(item string, state State) (State, error) {
 			state.Warning = "有版本目录不可用，请检查独立备份"
 			continue
 		}
-		m, err := readRecord(dir, item, entry.Name())
+		m, history, err := latest(dir, item, entry.Name())
 		if err != nil {
 			state.Warning = "有版本记录不完整，请检查独立备份"
 			continue
@@ -247,16 +271,18 @@ func (s Store) list(item string, state State) (State, error) {
 		archived := m.Finished != ""
 		state.Versions = append(state.Versions, Version{
 			ID: m.ID, Number: m.Number, Created: m.Created, Finished: m.Finished,
-			Warning: m.Warning, Archived: archived, Project: regular(m.project(dir)),
-			Ready: archived && regular(m.output(dir)), original: m.Original,
+			Warning: m.Warning, Archived: archived, Project: regular(m.project(dir)) || regular(m.draft(dir)),
+			Revision: m.Revision, History: history, RawWidth: m.RawWidth, RawHeight: m.RawHeight,
+			Working: archived && modifiedSinceSnapshot(m, dir),
+			Ready:   archived && regular(m.output(dir)), original: m.Original,
 		})
 	}
 	sort.Slice(state.Versions, func(i, j int) bool { return state.Versions[i].Number > state.Versions[j].Number })
 	for _, v := range state.Versions {
-		if state.Active == "" || !v.Archived {
+		if state.Active == "" || (!v.Archived || v.Working) && v.Project {
 			state.Active = v.ID
 		}
-		if !v.Archived {
+		if (!v.Archived || v.Working) && v.Project {
 			break
 		}
 	}
@@ -325,19 +351,20 @@ func (s Store) lookup(item, id string) (record, string, error) {
 	if e != nil {
 		return record{}, "", badVersion
 	}
-	m, e := readRecord(dir, item, id)
+	m, _, e := latest(dir, item, id)
 	return m, dir, e
 }
 
 func (s Store) open(item string, m record, dir string) (State, error) {
-	if !regular(m.project(dir)) {
+	if !regular(m.draft(dir)) {
 		return State{}, noProject
 	}
-	err := s.Engine.Open(m.project(dir))
+	err := s.Engine.Open(m.draft(dir))
 	state, e := s.State(item)
 	state.Active = m.ID
 	state.Warning = m.Warning
 	if err != nil {
+		state.OpenFailed = true
 		state.Warning = "已保留草稿。" + err.Error()
 	}
 	return state, e
@@ -345,12 +372,15 @@ func (s Store) open(item string, m record, dir string) (State, error) {
 
 // Callers serialize edits. Create and publish a complete draft before invoking
 // the GUI, so a failed launch or app restart leaves a resumable project.
-func (s Store) Start(ctx context.Context, item, base, ext string, src SourceCopy) (State, error) {
+func (s Store) Start(ctx context.Context, item, base, ext, name string, src SourceCopy, revision int) (State, error) {
 	if err := s.Engine.Available(); err != nil {
 		return State{}, err
 	}
-	if ext != ".jpg" && ext != ".png" {
-		return State{}, errors.New("请选择 JPEG 或 PNG 原片")
+	if ext != ".jpg" && ext != ".png" && ext != ".rw2" {
+		return State{}, errors.New("请选择 JPEG、PNG 或松下 RW2 原片")
+	}
+	if revision < 0 || revision > 0 && base == "" {
+		return State{}, badVersion
 	}
 	var parent record
 	var parentDir string
@@ -359,6 +389,12 @@ func (s Store) Start(ctx context.Context, item, base, ext string, src SourceCopy
 		parent, parentDir, e = s.lookup(item, base)
 		if e != nil {
 			return State{}, e
+		}
+		if revision > 0 {
+			parent, e = readRevision(parentDir, item, base, revision)
+			if e != nil {
+				return State{}, e
+			}
 		}
 		if parent.Finished == "" {
 			return s.open(item, parent, parentDir)
@@ -379,6 +415,10 @@ func (s Store) Start(ctx context.Context, item, base, ext string, src SourceCopy
 	var key [16]byte
 	rand.Read(key[:])
 	m := record{ID: hex.EncodeToString(key[:]), Item: item, Parent: base, Number: no, Ext: ext, Created: time.Now().UTC().Format(time.RFC3339)}
+	m.Label = safeBase(strings.TrimSuffix(name, filepath.Ext(name)))
+	if ext == ".rw2" {
+		m.Ext = ".png"
+	}
 	tmp, e := os.MkdirTemp(root, ".creating-")
 	if e != nil {
 		return State{}, e
@@ -395,6 +435,12 @@ func (s Store) Start(ctx context.Context, item, base, ext string, src SourceCopy
 		if e != nil {
 			return State{}, e
 		}
+		if ext == ".rw2" {
+			m.RawWidth, m.RawHeight, e = VerifyRW2Project(ctx, work)
+			if e != nil {
+				return State{}, e
+			}
+		}
 		if e = os.Remove(input); e != nil {
 			return State{}, e
 		}
@@ -402,6 +448,8 @@ func (s Store) Start(ctx context.Context, item, base, ext string, src SourceCopy
 	} else {
 		m.Original = parent.Original
 		m.Ext = parent.Ext
+		m.BaseRevision = parent.Revision
+		m.RawWidth, m.RawHeight, m.Warning = parent.RawWidth, parent.RawHeight, parent.Warning
 		m.Project, e = duplicate(ctx, work, func(ctx context.Context, w io.Writer) (string, error) {
 			return projectHash(ctx, parent.project(parentDir), w)
 		})

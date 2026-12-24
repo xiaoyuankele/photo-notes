@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { ArrowLeft, ArrowRight, ChevronDown, Download, FolderOpen, FolderSearch, MessageSquareText, RefreshCw, X, Columns2, Pin, XCircle, SlidersHorizontal, ArrowUpDown, Folder, Folders, MoreHorizontal, ImageOff, Check, ImagePlus,Info, Images, Minus,Plus } from 'lucide-react'
 import {Sidebar,Find,Popover,FilterSelect} from './Shell'
 import Loupe from './Loupe'
 import { api, type Session, type Item, type ScanState } from './api'
 import PhotoCompare, { exposure, rawPreviewHint, Stars } from './PhotoCompare'
+import { SelectionBar, useEditSelection } from './EditSelection'
 import './picks.css'
 
 const marks = ['未选', '入选', '备选', '暂缓']
@@ -121,13 +122,19 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const [pinned,pin]=useState('')
   const [compare,setCompare]=useState<CompareSet|null>(null)
   const [allSessions,across]=useState(false)
+  const [editRevision, refreshEdits] = useState(0)
+  useEffect(()=>{
+    const refresh=()=>{if(!open)refreshEdits(n=>n+1)}
+    window.addEventListener('focus',refresh)
+    return ()=>window.removeEventListener('focus',refresh)
+  },[open])
   useEffect(()=>{
     if(open||!session)return
     let active=true
     api.editIndex().then(index=>{if(active)setVersions(index||{})})
       .catch(e=>{if(active)setNotice('无法读取编辑状态 · '+message(e))})
     return ()=>{active=false}
-  },[open,session?.id,version])
+  },[open,session?.id,version,editRevision])
   const itemMap=useMemo(()=>new Map(items.map(p=>[p.id,p])),[items])
   const sessionByItem=useRef(new Map<string,Session>())
   const owner=(p:Item)=>sessionByItem.current.get(p.id)
@@ -137,12 +144,13 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
     return items.filter(p=>{
       if(date&&dateOf(p)!==date)return false
       if(stars===-1?p.stars>0:p.stars<stars)return false
-      if(kind==='直出优先'&&p.raw&&p.companion&&p.mark==='未选'&&!p.stars&&!p.reason&&!p.changed)return false
+      if(kind==='直出优先'&&p.raw&&p.companion&&p.mark==='未选'&&!p.stars&&!p.reason&&!p.changed&&!versions[p.id])return false
       if(kind==='RAW'&&!p.raw)return false
       if(kind==='JPEG'&&!/\.jpe?g$/i.test(p.path))return false
       if(kind==='未配对 RAW'&&(!p.raw||p.companion))return false
       if(kind==='缺失或无预览'&&displayable(p))return false
       if(editFilter==='有草稿'&&!versions[p.id]?.drafts)return false
+      if(editFilter==='待更新'&&!versions[p.id]?.pending)return false
       if(editFilter==='有成片'&&!versions[p.id]?.results)return false
       if(words.length){
         const hay=[p.path,p.camera,p.lens,p.reason,p.focal,p.companion,p.captured,owner(p)?.name].join(' ').toLowerCase()
@@ -164,6 +172,18 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
   const reset=()=>{setEditFilter('全部状态');setDate('');setKind('直出优先');setStars(0);setQuery('');setFilter('全部');setSort('拍摄时间');setCursor(0);pin('')}
   const index = Math.max(0, Math.min(cursor, filtered.length - 1))
   const current = filtered[index]
+  const batch = useEditSelection(filtered, owner, () => refreshEdits(n => n+1))
+  const beforeClick = useRef<number|undefined>(undefined)
+  function selectPhoto(e: MouseEvent, n: number, checkbox = false) {
+    const fallback = beforeClick.current ?? index
+    beforeClick.current = undefined
+    if (checkbox || e.ctrlKey || e.metaKey || e.shiftKey) {
+      batch.toggle(e, n, fallback)
+      setCursor(n)
+    } else {
+      enlarge(n)
+    }
+  }
   const held=itemMap.get(pinned)
   const other=eligible.findIndex(v=>v.id===current?.id)
   const base=held||current
@@ -237,6 +257,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
       const next = fresh || list.find(s => s.id === id) || list.find(s => s.id === last && s.count > 0)
         || list.find(s => s.count > 0) || list[0]
       const keepPosition=next&&next.id===session?.id&&acrossAll===allSessions
+      if (!keepPosition) batch.clear()
       setSessions(list);setSession(next);across(acrossAll);setReference(null)
       setItems([]);pin('');setVersion(Date.now())
       if(!keepPosition)reset()
@@ -361,10 +382,17 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
     const key = (e: KeyboardEvent) => {
       if (!current || busy || loading || compare || root.current?.querySelector('.popover-menu') || !root.current?.getClientRects().length || e.defaultPrevented ||
           document.querySelector('dialog[open]:not(.ps-viewer), [role="dialog"]:not(.ps-viewer), .shade') ||
-          e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return
+          e.altKey || e.isComposing) return
       const target = e.target as HTMLElement
       if (target.closest('input, select, textarea, [contenteditable=true]')) return
-      if(e.shiftKey&&/^Digit[0-5]$/.test(e.code)){edit(current,{stars:Number(e.code.slice(-1))})}
+      if(e.metaKey||e.ctrlKey) {
+        if (open || e.shiftKey || e.key.toLowerCase()!=='a') return
+        batch.all()
+      } else if (!open && e.key==='Escape' && (batch.count||batch.result)) batch.clear()
+      else if (!open && !e.shiftKey && e.key.toLowerCase()==='e') {
+        if(!e.repeat)batch.begin(current)
+      }
+      else if(e.shiftKey&&/^Digit[0-5]$/.test(e.code)){edit(current,{stars:Number(e.code.slice(-1))})}
       else if(e.shiftKey)return
       else if (e.key === 'ArrowLeft') move(index - 1)
       else if (e.key === 'ArrowRight') move(index + 1)
@@ -465,7 +493,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
             <div className="filters-sheet">
               <FilterSelect title="拍摄日期" value={date||'全部拍摄日期'} choices={['全部拍摄日期',...dates]} select={v=>{setDate(v==='全部拍摄日期'?'':v);setCursor(0)}}/>
               <FilterSelect title="文件类型" value={kind} choices={['直出优先','全部文件','JPEG','RAW','未配对 RAW','缺失或无预览']} select={v=>{setKind(v);setCursor(0)}}/>
-              <FilterSelect title="编辑状态" value={editFilter} choices={['全部状态','有草稿','有成片']} select={v=>{setEditFilter(v);setCursor(0)}}/>
+              <FilterSelect title="编辑状态" value={editFilter} choices={['全部状态','有草稿','待更新','有成片']} select={v=>{setEditFilter(v);setCursor(0)}}/>
               <FilterSelect title="星级" value={stars===-1?'未评级':stars===0?'全部星级':stars===5?'5 星':stars+' 星及以上'} choices={['全部星级','未评级','1 星及以上','2 星及以上','3 星及以上','4 星及以上','5 星']} select={v=>{setStars(v==='未评级'?-1:parseInt(v)||0);setCursor(0)}}/>
               <div><button onClick={reset}>重置</button><button className="solid" data-dismiss>显示 {filtered.length} 张</button></div>
             </div>
@@ -489,17 +517,23 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
           <Images/><h2>{items.length?'没有匹配的照片':'还没有可用的照片'}</h2>
           {items.length?<button className="solid" onClick={reset}>清空筛选</button>:<p>请选择包含 JPEG、PNG 或 RAW 的拍摄文件夹。</p>}
         </div>}
-        <div className="ps-grid" ref={grid} inert={!!loading} style={{gridTemplateColumns:'repeat(auto-fill, minmax('+scale+'px, 1fr))'}}>
+        <div className="ps-grid" ref={grid} inert={!!loading} data-selecting={!!batch.count} style={{gridTemplateColumns:'repeat(auto-fill, minmax('+scale+'px, 1fr))'}}>
           {filtered.slice(start,start+pageSize).map((item,n)=>{
             const active=index===start+n
             const edits=versions[item.id]
             const settings=details?exposure(item):''
-            return <div key={item.id} className={active?'ps-card ps-active':'ps-card'}>
+            const picked = batch.selected.has(item.id)
+            return <div key={item.id} className={active?'ps-card ps-active':'ps-card'} data-selected={picked}
+              onPointerDown={()=>{beforeClick.current=index}}>
               <div className="ps-mat">
-                <button className="ps-thumbnail" title={item.path} aria-label={'放大 '+item.path} onFocus={()=>setCursor(start+n)} onClick={()=>enlarge(start+n)}>
+                <button className="ps-thumbnail" title={item.path} aria-label={'放大 '+item.path} onFocus={()=>setCursor(start+n)} onClick={e=>selectPhoto(e,start+n)}>
                   {owner(item)?.unlinked?<span className="ps-unavailable">等待定位原片</span>:
                   item.missing?<span className="ps-unavailable">原片已缺失</span>:item.preview==='invalid'?<span className="ps-unavailable">无法解码此文件</span>:
                   <Photo key={version} src={url(item,'thumb')} item={item}/>}
+                </button>
+                <button className="ps-checkbox" role="checkbox" aria-checked={picked} aria-label={'选择 '+item.path}
+                  title={picked?'取消选择':'选择照片，按 Shift 连选'} onClick={e=>selectPhoto(e,start+n,true)}>
+                  {picked&&<Check/>}
                 </button>
                 {displayable(item)&&!owner(item)?.offline&&<button className="ps-pin" title={pinned===item.id?'取消固定':held?'与固定照片对照':'固定为对照左图'} aria-label={(held&&pinned!==item.id?'对照 ':'固定 ')+item.path} aria-pressed={pinned===item.id} onClick={()=>{
                   if(held&&pinned!==item.id){compareWith(held,item);return}
@@ -507,10 +541,10 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
                 }}>{held&&pinned!==item.id?<Columns2/>:<Pin/>}</button>}
                 {(item.raw||item.companion)&&<span title={item.companion} className="ps-pair">{item.raw?(item.preview==='embedded'?'RAW 预览':'RAW'):'JPEG + RAW'}</span>}
                 {edits&&<button className="ps-edits" title="查看编辑版本" aria-label={'编辑版本 '+item.path}
-                  onClick={()=>enlarge(start+n,item.id)}>{[edits.results?'成片 '+edits.results:'',edits.drafts?'草稿 '+edits.drafts:''].filter(Boolean).join(' · ')}</button>}
+                  onClick={()=>enlarge(start+n,item.id)}><span>{[edits.pending?'待更新 '+edits.pending:edits.results?'成片 '+edits.results:'',edits.drafts?'草稿 '+edits.drafts:''].filter(Boolean).join(' · ')}</span></button>}
               </div>
               <div className="ps-caption">
-                <button title={item.path+(item.reason?' · '+item.reason:'')} onClick={()=>enlarge(start+n)}>
+                <button title={item.path+(item.reason?' · '+item.reason:'')} onClick={e=>selectPhoto(e,start+n)}>
                   <span><bdi dir="ltr">{item.path.split('/').pop()}</bdi></span>{item.reason&&<MessageSquareText aria-label="已写理由"/>}
                 </button>
                 <label className="ps-select" data-mark={item.mark}>
@@ -525,6 +559,7 @@ export default function Picks({ onReference,reportScan }: { onReference: (id: st
           })}
         </div>
       </div>
+      <SelectionBar batch={batch} current={current} total={filtered.length}/>
       <div className="ps-status">
         {notice?<button className="scan-result" role="status" title={notice} onClick={()=>setNotice('')}><span>{notice}</span><X/></button>:
         <span>{loading?'加载中 · 剩余 '+loading+' 条':filtered.length+' 张可见 · '+items.length+' 个文件'}</span>}

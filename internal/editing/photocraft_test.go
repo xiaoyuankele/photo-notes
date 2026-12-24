@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // A copy of this test executable stands in for the upstream binaries. The
@@ -36,11 +35,6 @@ func fakePhotoCraft(root string) int {
 	}
 	if len(os.Args) >= 4 {
 		switch os.Args[1] {
-		case "--new-instance":
-			if os.Args[2] == "--" && filepath.Ext(os.Args[3]) == ".pcraft" {
-				time.Sleep(100 * time.Millisecond)
-				return 0
-			}
 		case "convert":
 			if os.WriteFile(os.Args[3], []byte(strings.Join(os.Args[1:], "\n")), 0600) == nil {
 				return 0
@@ -140,24 +134,8 @@ func TestPhotoCraftConversion(t *testing.T) {
 	if p.Open(img) == nil {
 		t.Fatal("opened a non-project")
 	}
-	if err := p.Open(project); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.Open(project); err == nil || !strings.Contains(err.Error(), "已在") {
-		t.Fatalf("unexpected repeat-open result: %v", err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		p.mu.Lock()
-		done := len(p.open) == 0
-		p.mu.Unlock()
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("GUI process wasn't reaped")
-		}
-		time.Sleep(10 * time.Millisecond)
+	if dirty, err := p.Unsaved(project); err != nil || dirty {
+		t.Fatal("check without a managed session", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

@@ -154,6 +154,14 @@ dialog.pc-viewer.ev-work[open] {
 .pc-viewer.ev-work .ev-folder button { font-size: 13px; margin-right: -6px; }
 .ev-work .ev-actions > button { min-height: 38px; }
 .pc-viewer.ev-work .ev-actions .ev-secondary { border: 1px solid #55585a; }
+.ev-work .ev-history {display:flex; align-items:center; gap:9px; font-size:13px; color:var(--ev-fg)}
+.ev-history select {min-width:0; flex:1; border:1px solid #505456; background:#282b2c; color:inherit; color-scheme:dark; padding:6px; border-radius:5px; font:12px var(--sans)}
+.pc-viewer.ev-work .ev-actions .ev-branch {min-height:28px; font-size:13px; color:var(--pc-gray)}
+.ev-work .ev-raw-info {color:#dec4a8; font:12px/1.4 var(--sans)}
+@media(max-height:740px){
+  .pc-viewer.ev-work .ev-actions {gap:7px; padding-block:10px}
+  .pc-viewer.ev-work .ev-actions p {font-size:12px;line-height:1.5}
+}
 .pc-viewer.ev-work .ev-actions .ev-primary { background: var(--pc-accent); color: #211709; font-weight: 650; }
 .pc-viewer.ev-work .ev-actions .ev-primary:hover:not(:disabled) { background: #ffc489; color: #211709; }
 @media (max-width: 1050px) {

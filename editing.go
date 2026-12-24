@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -65,7 +66,7 @@ func (s *Studio) EditState(id string) (editing.State, error) {
 	state.CheckSource(editor.ctx, src.Copy)
 	return state, err
 }
-func (s *Studio) changeVersion(id, base string, finish bool) (editing.State, error) {
+func (s *Studio) changeVersion(id, base string, action string, revision int) (editing.State, error) {
 	editor := s.editor()
 	if !editor.active.TryLock() {
 		return editing.State{}, errors.New("正在处理其他版本，请稍后再试")
@@ -79,26 +80,72 @@ func (s *Studio) changeVersion(id, base string, finish bool) (editing.State, err
 		return editing.State{}, err
 	}
 	var state editing.State
-	if finish {
-		state, err = editor.store.Finish(editor.ctx, id, base)
-	} else {
-		state, err = editor.store.Start(editor.ctx, id, base, src.Extension, src.Copy)
+	if action == "selected" {
+		prev, e := editor.store.State(id)
+		if e != nil {
+			return editing.State{}, e
+		}
+		if !prev.Available {
+			return editing.State{}, errors.New(prev.Message)
+		}
+		if prev.Active != "" {
+			prev.CheckSource(editor.ctx, src.Copy)
+			for _, v := range prev.Versions {
+				if v.ID == prev.Active && v.SourceMismatch {
+					return editing.State{}, errors.New("原片与工程的来源不符，请先核对版本")
+				}
+			}
+			action, base = "resume", prev.Active
+		} else {
+			action = "start"
+		}
+	}
+	switch action {
+	case "finish":
+		state, err = editor.store.Finish(editor.ctx, id, base, revision)
+	case "resume":
+		state, err = editor.store.Resume(editor.ctx, id, base)
+	case "start":
+		state, err = editor.store.Start(editor.ctx, id, base, src.Extension, src.Name, src.Copy, revision)
+	default:
+		return state, errors.New("无法识别编辑操作")
 	}
 	state.CheckSource(editor.ctx, src.Copy)
 	return state, err
 }
 func (s *Studio) StartEdit(id, baseVersion string) (editing.State, error) {
-	return s.changeVersion(id, baseVersion, false)
+	return s.changeVersion(id, baseVersion, "start", 0)
+}
+func (s *Studio) EditSelected(id string) (editing.State, error) {
+	return s.changeVersion(id, "", "selected", 0)
+}
+func (s *Studio) ResumeEdit(id, version string) (editing.State, error) {
+	return s.changeVersion(id, version, "resume", 0)
+}
+func (s *Studio) ForkRevision(id, version string, n int) (editing.State, error) {
+	if n < 1 {
+		return editing.State{}, errors.New("请选择历史记录")
+	}
+	return s.changeVersion(id, version, "start", n)
 }
 func (s *Studio) FinishEdit(id, version string) (editing.State, error) {
-	return s.changeVersion(id, version, true)
+	return s.changeVersion(id, version, "finish", 0)
+}
+func (s *Studio) UpdateEdit(id, version string, revision int) (editing.State, error) {
+	if revision < 1 {
+		return editing.State{}, errors.New("请先收录成片")
+	}
+	return s.changeVersion(id, version, "finish", revision)
 }
 
 func (s *Studio) OpenEditFolder(id, version string) error {
+	return s.OpenRevisionFolder(id, version, 0)
+}
+func (s *Studio) OpenRevisionFolder(id, version string, n int) error {
 	if _, err := photos.ForEdit(s.db, id); err != nil {
 		return err
 	}
-	path, e := s.editor().store.Folder(id, version)
+	path, e := s.editor().store.Folder(id, version, n)
 	if e != nil {
 		return e
 	}
@@ -120,5 +167,14 @@ func (s *Studio) serveEdit(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.editor().store.Serve(parts[2], parts[3], w, r)
+	rev := 0
+	if raw := r.URL.Query().Get("revision"); raw != "" {
+		n, e := strconv.Atoi(raw)
+		if e != nil || n <= 0 || n > 1000000 {
+			http.NotFound(w, r)
+			return
+		}
+		rev = n
+	}
+	s.editor().store.Serve(parts[2], parts[3], rev, w, r)
 }

@@ -16,6 +16,7 @@ import (
 // a photographer's original to a process that can write to its input.
 type EditInput struct {
 	Extension string
+	Name      string
 	source    source
 	expected  string
 	unlinked  bool
@@ -30,10 +31,10 @@ func ForEdit(db *sql.DB, id string) (EditInput, error) {
 	if jpegFile(d.relative) {
 		ext = ".jpg"
 	}
-	if ext != ".jpg" && ext != ".png" {
-		return EditInput{}, errors.New("编辑仅支持 JPEG 和 PNG。RAW 请先切换到配对的 JPEG。")
+	if ext != ".jpg" && ext != ".png" && ext != ".rw2" {
+		return EditInput{}, errors.New("目前可编辑 JPEG、PNG 和松下 RW2。其他 RAW 请切换到配对 JPEG")
 	}
-	return EditInput{ext, d.source, d.digest, d.unlinked}, nil
+	return EditInput{ext, filepath.Base(d.relative), d.source, d.digest, d.unlinked}, nil
 }
 
 // Copy checks the indexed revision before and after reading. An existing
@@ -55,9 +56,16 @@ func (src EditInput) Copy(ctx context.Context, dst io.Writer) (string, error) {
 	if !same() {
 		return "", changed
 	}
-	_, kind, err := imageInfo(f)
-	if err != nil || (kind == "image/png") != (src.Extension == ".png") {
-		return "", errors.New("文件与 JPEG 或 PNG 格式不符，请检查原片")
+	if src.Extension == ".rw2" {
+		var magic [4]byte
+		if _, err := f.ReadAt(magic[:], 0); err != nil || string(magic[:]) != "IIU\x00" {
+			return "", errors.New("未识别松下 RW2 文件头，无法显影")
+		}
+	} else {
+		_, kind, err := imageInfo(f)
+		if err != nil || (kind == "image/png") != (src.Extension == ".png") {
+			return "", errors.New("文件与 JPEG 或 PNG 格式不符，请检查原片")
+		}
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(dst, h), cancelReader{ctx, f})

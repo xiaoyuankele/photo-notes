@@ -155,7 +155,7 @@ export function Frame({ item, version, view, setView }: FrameProps) {
         onError={() => setFailed(true)}
         onLoad={e => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
         style={pos ? { width: pos.width, height: pos.height, left: pos.left, top: pos.top } : { visibility: 'hidden' }} />
-      {pos && <small>{item.raw && natural && `RAW 内嵌预览 · ${natural.w} × ${natural.h} · `}{Math.round(pos.ratio * 100)}%</small>}
+      {pos && <small>{item.raw && natural && `${version ? '显影成片' : 'RAW 内嵌预览'} · ${natural.w} × ${natural.h} · `}{Math.round(pos.ratio * 100)}%</small>}
     </>}
   </div>
 }
