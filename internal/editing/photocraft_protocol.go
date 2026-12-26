@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -29,8 +30,12 @@ var (
 )
 
 func (c *pcClient) request(method string, args any, result any) error {
+	return c.requestWithin(method, args, result, 65*time.Second)
+}
+
+func (c *pcClient) requestWithin(method string, args, result any, timeout time.Duration) error {
 	c.seq++
-	if err := c.SetDeadline(time.Now().Add(65 * time.Second)); err != nil {
+	if err := c.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return errConnection
 	}
 	if args == nil {
@@ -81,6 +86,10 @@ func validPCNonce(value string) bool {
 }
 
 func connectPC(port int, token string) (*pcClient, error) {
+	return authenticatePC(port, token, 3*time.Second)
+}
+
+func authenticatePC(port int, token string, timeout time.Duration) (*pcClient, error) {
 	conn, err := net.DialTimeout("tcp4", "127.0.0.1:"+strconv.Itoa(port), 500*time.Millisecond)
 	if err != nil {
 		return nil, errConnection
@@ -91,14 +100,14 @@ func connectPC(port int, token string) (*pcClient, error) {
 		ServerNonce, ServerProof string
 	}
 	nonce := pcSecret()
-	if err := c.request("auth.challenge", map[string]string{"clientNonce": nonce}, &challenge); err != nil ||
+	if err := c.requestWithin("auth.challenge", map[string]string{"clientNonce": nonce}, &challenge, timeout); err != nil ||
 		!validPCNonce(challenge.ServerNonce) || !hmac.Equal([]byte(challenge.ServerProof), []byte(pcProof(token, "server", nonce, challenge.ServerNonce))) {
 		conn.Close()
 		return nil, errAuth
 	}
 	var reply struct{ Authenticated bool }
 	proof := pcProof(token, "client", nonce, challenge.ServerNonce)
-	if err := c.request("auth", map[string]string{"proof": proof}, &reply); err != nil || !reply.Authenticated {
+	if err := c.requestWithin("auth", map[string]string{"proof": proof}, &reply, timeout); err != nil || !reply.Authenticated {
 		conn.Close()
 		return nil, errAuth
 	}
@@ -106,16 +115,26 @@ func connectPC(port int, token string) (*pcClient, error) {
 }
 
 type pcDocument struct {
-	Index int
-	Path  string
-	Dirty bool
+	Index  int
+	Path   string
+	Dirty  bool
+	active bool // derived from the same session.inspect response as Path
 }
+
+const pcInspectTimeout = 4 * time.Second
 
 // Query the live tab list on each operation: closing a document doesn't end
 // the editor process, and document indexes change when tabs move or close.
-func (c *pcClient) document(project string) (*pcDocument, error) {
-	var state struct{ Documents []pcDocument }
-	if err := c.request("engine.execute", map[string]string{"command": "session.inspect"}, &state); err != nil {
+func (c *pcClient) document(project string, timeout time.Duration) (*pcDocument, error) {
+	var state struct {
+		Active    *int
+		Documents []struct {
+			Index *int
+			Path  *string
+			Dirty *bool
+		}
+	}
+	if err := c.requestWithin("engine.execute", map[string]string{"command": "session.inspect"}, &state, timeout); err != nil {
 		return nil, err
 	}
 	if state.Documents == nil {
@@ -123,12 +142,18 @@ func (c *pcClient) document(project string) (*pcDocument, error) {
 	}
 	var match *pcDocument
 	for i := range state.Documents {
-		tab := &state.Documents[i]
-		if tab.Path != "" && samePCFile(tab.Path, project) {
+		d := state.Documents[i]
+		if d.Index == nil || *d.Index != i || d.Path == nil || !filepath.IsAbs(*d.Path) || d.Dirty == nil {
+			return nil, errors.New("PhotoCraft 标签状态不完整，请核对工程后重试")
+		}
+		if samePCFile(*d.Path, project) {
 			if match != nil {
 				return nil, errors.New("此工程已在多个标签中打开，请先核对并关闭重复的标签")
 			}
-			match = tab
+			match = &pcDocument{
+				Index: i, Path: *d.Path, Dirty: *d.Dirty,
+				active: state.Active != nil && *state.Active == i,
+			}
 		}
 	}
 	return match, nil

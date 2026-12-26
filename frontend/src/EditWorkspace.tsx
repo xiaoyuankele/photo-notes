@@ -186,6 +186,7 @@ export default function EditWorkspace({ item, unavailable, companion, close }: P
             {current.history.map(h=><option key={h.revision} value={h.revision}>第 {h.revision} 次 · {time(h.finished)}{h.ready?'':'（成片缺失）'}</option>)}
           </select>
         </label>}
+        {draft && current.number>1 && <small className="ev-raw-info">若从已有版本派生，首次保存前 PhotoCraft 标题可能沿用来源版本。请核对当前工程。</small>}
         {current?.rawWidth && <small className="ev-raw-info">RW2 显影 · {current.rawWidth} × {current.rawHeight} · 初始 16 位</small>}
         {!action && (error || warning) && <p className="ev-warning" role="alert">{error || warning}</p>}
         {action && <p role="status"><LoaderCircle/>{action}</p>}

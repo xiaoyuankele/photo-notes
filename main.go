@@ -132,7 +132,7 @@ func openStudio(dir string) (*Studio, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Studio{db: db, data: dir, stage: stage}, nil
+	return &Studio{db: db, data: dir, stage: stage, restore: restoreState{root: dir}}, nil
 }
 
 var coverName = regexp.MustCompile("^[A-Z2-7]{26,64}[.]jpg$")

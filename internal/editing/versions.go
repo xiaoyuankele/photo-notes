@@ -85,6 +85,7 @@ type record struct {
 	Ext          string `json:"extension"`
 	Original     string `json:"originalSHA256"`
 	Project      string `json:"projectSHA256"`
+	Result       string `json:"resultSHA256,omitempty"`
 	Warning      string `json:"warning,omitempty"`
 }
 
@@ -164,10 +165,18 @@ func readRevision(dir, item, id string, revision int) (record, error) {
 		return r, err
 	}
 	defer f.Close()
-	if json.NewDecoder(io.LimitReader(f, 32<<10)).Decode(&r) != nil ||
-		r.Item != item || r.ID != id || r.Number < 1 || r.Number > 1000000 ||
+	if json.NewDecoder(io.LimitReader(f, 32<<10)).Decode(&r) != nil {
+		return record{}, badVersion
+	}
+	return r.validated(item, id, revision)
+}
+
+func (r record) validated(item, id string, revision int) (record, error) {
+	archived := revision > 0
+	if r.Item != item || r.ID != id || r.Number < 1 || r.Number > 1000000 ||
 		(r.Ext != ".jpg" && r.Ext != ".png") || !digest.MatchString(r.Original) ||
-		!digest.MatchString(r.Project) || archived != (r.Finished != "") {
+		!digest.MatchString(r.Project) || archived != (r.Finished != "") ||
+		r.Result != "" && (!archived || !digest.MatchString(r.Result)) {
 		return record{}, badVersion
 	}
 	if archived && r.Revision == 0 && revision == 1 {
@@ -298,6 +307,9 @@ func projectHash(ctx context.Context, path string, dst io.Writer) (string, error
 		return "", noProject
 	}
 	defer f.Close()
+	if e = CheckBackupFile(f); e != nil {
+		return "", e
+	}
 	before, e := f.Stat()
 	if e != nil {
 		return "", e

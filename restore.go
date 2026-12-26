@@ -1,7 +1,7 @@
 package main
 
 import (
-	"archive/zip"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -27,14 +27,18 @@ import (
 // The running process keeps its open database. On confirmation, a small
 // pointer selects a different directory for the NEXT process. Never replace
 // live SQLite files (especially when a WAL or a second instance exists).
-const activePointer = "active-workspace"
+const (
+	activePointer  = "active-workspace"
+	isolatedPrefix = "workspace-v2-"
+)
 
-var workspaceName = regexp.MustCompile(`^workspace-[0-9]+$`)
+var workspaceName = regexp.MustCompile(`^workspace-(v2-)?[0-9]+$`)
 
 type restoreState struct {
 	sync.Mutex
 	root     string
 	preview  string
+	bundle   *restoreBundle
 	token    string
 	switched bool
 }
@@ -46,6 +50,10 @@ type RestorePreview struct {
 	Photos   int    `json:"photos"`
 	Covers   int    `json:"covers"`
 	Boards   int    `json:"boards"`
+	HasEdits bool   `json:"hasEdits"`
+	Projects int    `json:"projects"`
+	Results  int    `json:"results"`
+	Bytes    int64  `json:"bytes"`
 }
 
 func activeWorkspace(root string) (string, error) {
@@ -92,27 +100,27 @@ func (s *Studio) PrepareRestore() (*RestorePreview, error) {
 }
 
 func (s *Studio) prepareRestore(path string) (*RestorePreview, error) {
-	state := &s.restore
-	state.Lock()
-	defer state.Unlock()
-	if state.switched {
-		return nil, errors.New("已经选择了新工作区，请重启应用后再操作")
-	}
-	if state.root == "" {
-		state.root = s.data
-	}
-	state.cancel()
-	dir, e := os.MkdirTemp(state.root, "workspace-")
+	editor, e := s.lockWorkspace(true)
 	if e != nil {
 		return nil, e
 	}
-	stats, e := decodeBackup(path, dir)
+	defer editor.active.Unlock()
+	state := &s.restore
+	state.Lock()
+	defer state.Unlock()
+	state.cancel()
+	dir, e := os.MkdirTemp(state.root, isolatedPrefix)
+	if e != nil {
+		return nil, e
+	}
+	stats, bundle, e := decodeBackup(editor.ctx, path, dir)
 	if e != nil {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("备份校验失败，当前库未更改。%w", e)
 	}
 	stats.Token = rand.Text()
 	state.preview = dir
+	state.bundle = bundle
 	state.token = stats.Token
 	return &stats, nil
 }
@@ -122,6 +130,7 @@ func (state *restoreState) cancel() {
 	if state.preview != "" {
 		os.RemoveAll(state.preview)
 		state.preview = ""
+		state.bundle = nil
 		state.token = ""
 	}
 }
@@ -141,11 +150,19 @@ func (s *Studio) CancelRestore(token string) {
 }
 
 func (s *Studio) ConfirmRestore(token string) (string, error) {
+	editor, e := s.lockWorkspace(true)
+	if e != nil {
+		return "", e
+	}
+	defer editor.active.Unlock()
 	state := &s.restore
 	state.Lock()
 	defer state.Unlock()
-	if token == "" || state.token != token || state.preview == "" {
+	if token == "" || state.token != token || state.preview == "" || state.bundle == nil {
 		return "", errors.New("预览已过期，请重新选择备份")
+	}
+	if s.ScanState().Running {
+		return "", errors.New("请等待扫描完成后再确认恢复")
 	}
 	current, e := activeWorkspace(state.root)
 	if e != nil {
@@ -157,10 +174,19 @@ func (s *Studio) ConfirmRestore(token string) (string, error) {
 	if e = checkRestoredDir(state.preview); e != nil {
 		return "", e
 	}
+	if e = state.bundle.verify(editor.ctx, state.preview); e != nil {
+		return "", e
+	}
 	// This rollback archive is in addition to retaining the previous directory.
 	rollback := filepath.Join(state.root, "恢复前-"+time.Now().Format("20060102-150405")+"-"+rand.Text()[:8]+".zip")
-	if _, e = s.snapshot(rollback); e != nil {
+	if _, e = s.writeSnapshot(rollback, editor, nil, false); e != nil {
 		return "", fmt.Errorf("恢复前备份失败，仍保留当前库。%w", e)
+	}
+	if e = editor.ctx.Err(); e != nil {
+		return "", e
+	}
+	if current, e = activeWorkspace(state.root); e != nil || current != s.data {
+		return "", errors.New("备份期间工作区已变动，请重启后再操作")
 	}
 	next := filepath.Base(state.preview)
 	if !workspaceName.MatchString(next) {
@@ -176,73 +202,9 @@ func (s *Studio) ConfirmRestore(token string) (string, error) {
 	}
 	state.token = ""
 	state.preview = ""
+	state.bundle = nil
 	state.switched = true
 	return rollback, nil
-}
-
-// Accept exactly the two types of entries emitted by snapshot. Neither
-// arbitrary paths nor stored permissions from the ZIP reach the filesystem.
-func unpackBackup(path, dir string) (map[string]bool, error) {
-	z, e := zip.OpenReader(path)
-	if e != nil {
-		return nil, e
-	}
-	defer z.Close()
-	if len(z.File) > 100001 {
-		return nil, errors.New("文件数量超出备份上限")
-	}
-	entries := make(map[string]bool)
-	var remaining uint64 = 8 << 30
-	for _, f := range z.File {
-		name := f.Name
-		limit := uint64(500 << 20)
-		if name != "studio.sqlite" {
-			key, ok := strings.CutPrefix(name, "covers/")
-			if !ok || !coverName.MatchString(key) {
-				return nil, errors.New("备份包含不支持的条目或路径")
-			}
-			limit = 32 << 20
-		}
-		if !f.Mode().IsRegular() || entries[name] || f.UncompressedSize64 == 0 || f.UncompressedSize64 > limit || f.UncompressedSize64 > remaining {
-			return nil, errors.New("备份条目重复、类型异常或超出容量上限")
-		}
-		remaining -= f.UncompressedSize64
-		entries[name] = true
-	}
-	if !entries["studio.sqlite"] {
-		return nil, errors.New("备份中没有 studio.sqlite")
-	}
-	if e = os.Mkdir(filepath.Join(dir, "covers"), 0700); e != nil {
-		return nil, e
-	}
-	for _, f := range z.File {
-		dest := filepath.Join(dir, f.Name)
-		if f.Name == "studio.sqlite" {
-			dest = filepath.Join(dir, "input.sqlite")
-		}
-		in, e := f.Open()
-		if e != nil {
-			return nil, e
-		}
-		_, e = writeNew(dest, func(out io.Writer) error {
-			n, e := io.Copy(out, io.LimitReader(in, int64(f.UncompressedSize64)+1))
-			if e == nil && n != int64(f.UncompressedSize64) {
-				return io.ErrUnexpectedEOF
-			}
-			return e
-		})
-		e = errors.Join(e, in.Close())
-		if e != nil {
-			return nil, e
-		}
-		if f.Name != "studio.sqlite" {
-			if e = checkRestoredPreview(dest); e != nil {
-				return nil, e
-			}
-		}
-	}
-	delete(entries, "studio.sqlite")
-	return entries, nil
 }
 
 func checkRestoredPreview(path string) error {
@@ -251,6 +213,10 @@ func checkRestoredPreview(path string) error {
 		return e
 	}
 	defer f.Close()
+	return checkJPEGPreview(f)
+}
+
+func checkJPEGPreview(f *os.File) error {
 	cfg, e := jpeg.DecodeConfig(f)
 	if e != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 24_000_000/cfg.Height {
 		return errors.New("备份中含有无效或过大的 JPEG 预览")
@@ -262,31 +228,47 @@ func checkRestoredPreview(path string) error {
 	return e
 }
 
-func decodeBackup(path, dir string) (RestorePreview, error) {
+func decodeBackup(ctx context.Context, path, dir string) (RestorePreview, *restoreBundle, error) {
 	var stats RestorePreview
-	covers, e := unpackBackup(path, dir)
+	b, e := unpackBackup(ctx, path, dir)
 	if e != nil {
-		return stats, e
+		return stats, nil, e
 	}
 	input := filepath.Join(dir, "input.sqlite")
 	// Import data into a fresh application-owned schema. Never run migrations,
 	// triggers, view definitions or extension code from the supplied database.
 	s, e := openStudio(dir)
 	if e != nil {
-		return stats, e
+		return stats, nil, e
 	}
 	defer os.Remove(s.stage)
 	defer s.db.Close()
 	if e = copyDatabase(s.db, input); e != nil {
-		return stats, e
+		return stats, nil, e
 	}
-	if e = validateRestored(s.db, covers, &stats); e != nil {
-		return stats, e
+	if e = validateRestored(s.db, b.covers, &stats); e != nil {
+		return stats, nil, e
+	}
+	if e = b.validateEdits(ctx, s.db, dir, &stats); e != nil {
+		return stats, nil, e
 	}
 	if e = s.db.Close(); e != nil {
-		return stats, e
+		return stats, nil, e
 	}
-	return stats, os.Remove(input)
+	if e = os.Remove(input); e != nil {
+		return stats, nil, e
+	}
+	root, e := os.OpenRoot(dir)
+	if e != nil {
+		return stats, nil, e
+	}
+	defer root.Close()
+	st, e := root.Lstat("studio.sqlite")
+	if e != nil {
+		return stats, nil, e
+	}
+	b.files["studio.sqlite"], e = previewFile(ctx, root, "studio.sqlite", st.Size())
+	return stats, b, e
 }
 
 func copyDatabase(db *sql.DB, input string) error {
@@ -366,6 +348,7 @@ func validateRestored(db *sql.DB, covers map[string]bool, stats *RestorePreview)
 	}
 	defer rows.Close()
 	known := map[string]bool{}
+	usedCovers := map[string]bool{}
 	var related []string
 	for rows.Next() {
 		var id, link string
@@ -392,6 +375,7 @@ func validateRestored(db *sql.DB, covers map[string]bool, stats *RestorePreview)
 			if !coverName.MatchString(key) || !covers["covers/"+key] {
 				return fmt.Errorf("资料 %s 的本地图片无效或缺失", id)
 			}
+			usedCovers[key] = true
 		}
 	}
 	if e = rows.Err(); e != nil {
@@ -403,6 +387,9 @@ func validateRestored(db *sql.DB, covers map[string]bool, stats *RestorePreview)
 		}
 	}
 	stats.Records = len(known)
+	if len(usedCovers) != len(covers) {
+		return errors.New("备份包含未关联到资料的图片")
+	}
 	stats.Covers = len(covers)
 	if e = db.QueryRow("SELECT COUNT(*) FROM boards").Scan(&stats.Boards); e != nil {
 		return e

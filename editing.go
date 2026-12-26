@@ -14,14 +14,18 @@ import (
 )
 
 type editService struct {
-	once   sync.Once
-	active sync.Mutex
-	ctx    context.Context
-	cancel context.CancelFunc
-	store  editing.Store
+	once          sync.Once
+	active        sync.Mutex
+	ctx           context.Context
+	cancel        context.CancelFunc
+	store         editing.Store
+	backupPreview []editing.BackupFile
+	planned       map[collectKey]CollectItem
 }
 
-func (s *Studio) editRoot() string {
+// The original workspace retains its existing paths, including project mode.
+// Restores share the installation but never edits, scratch, or control sessions.
+func (s *Studio) editorInstallation() string {
 	root := s.restore.root
 	if root == "" {
 		root = s.data
@@ -30,6 +34,14 @@ func (s *Studio) editRoot() string {
 		return private
 	}
 	return root
+}
+func (s *Studio) editRoot() string {
+	// Existing workspace-<digits> restores used the shared legacy tree.
+	// Keep it reachable; only newly restored workspaces own a separate tree.
+	if s.data != s.restore.root && strings.HasPrefix(filepath.Base(s.data), isolatedPrefix) {
+		return s.data
+	}
+	return s.editorInstallation()
 }
 func (s *Studio) editDir() string { return filepath.Join(s.editRoot(), "edits") }
 
@@ -40,10 +52,39 @@ func (s *Studio) editor() *editService {
 		service.ctx, service.cancel = context.WithCancel(context.Background())
 		service.store.Dir = filepath.Join(root, "edits")
 		if service.store.Engine == nil {
-			service.store.Engine = editing.NewPhotoCraft(root)
+			service.store.Engine = editing.NewPhotoCraftWithInstall(root, s.editorInstallation())
 		}
 	})
 	return service
+}
+
+// Lock order is always editor.active, then restore.Mutex. In particular,
+// confirmation takes a rollback snapshot without acquiring active twice.
+func (s *Studio) beginEditOperation() (*editService, error) {
+	return s.lockWorkspace(false)
+}
+
+func (s *Studio) lockWorkspace(restoring bool) (*editService, error) {
+	editor := s.editor()
+	if !editor.active.TryLock() {
+		return nil, errors.New("正在处理编辑、收录、备份或恢复，请稍后再试")
+	}
+	if err := editor.ctx.Err(); err != nil {
+		editor.active.Unlock()
+		return nil, err
+	}
+	s.restore.Lock()
+	switched, pending := s.restore.switched, s.restore.preview != ""
+	s.restore.Unlock()
+	if switched {
+		editor.active.Unlock()
+		return nil, errors.New("已选择新工作区，请重启应用后再操作")
+	}
+	if pending && !restoring {
+		editor.active.Unlock()
+		return nil, errors.New("请先确认或取消恢复预览")
+	}
+	return editor, nil
 }
 func (e *editService) stop() {
 	e.once.Do(func() { e.ctx, e.cancel = context.WithCancel(context.Background()) })
@@ -67,14 +108,11 @@ func (s *Studio) EditState(id string) (editing.State, error) {
 	return state, err
 }
 func (s *Studio) changeVersion(id, base string, action string, revision int) (editing.State, error) {
-	editor := s.editor()
-	if !editor.active.TryLock() {
-		return editing.State{}, errors.New("正在处理其他版本，请稍后再试")
-	}
-	defer editor.active.Unlock()
-	if err := editor.ctx.Err(); err != nil {
+	editor, err := s.beginEditOperation()
+	if err != nil {
 		return editing.State{}, err
 	}
+	defer editor.active.Unlock()
 	src, err := photos.ForEdit(s.db, id)
 	if err != nil {
 		return editing.State{}, err

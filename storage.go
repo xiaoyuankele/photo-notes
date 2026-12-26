@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"photo.local/notes/internal/catalog"
+	"photo.local/notes/internal/editing"
 )
 
 func (s *Studio) ImportLibrary() (*catalog.ImportReport, error) {
@@ -123,12 +125,21 @@ func (s *Studio) Backup() (string, error) {
 
 // A consistent database copy includes picks, paths and associations, never originals.
 func (s *Studio) snapshot(path string) (string, error) {
+	editor, err := s.beginEditOperation()
+	if err != nil {
+		return "", err
+	}
+	defer editor.active.Unlock()
+	return s.writeSnapshot(path, editor, nil, false)
+}
+
+func (s *Studio) writeSnapshot(path string, editor *editService, files []editing.BackupFile, full bool) (string, error) {
 	temp, e := os.MkdirTemp(s.data, "backup-")
 	if e != nil {
 		return "", e
 	}
 	dbFile := filepath.Join(temp, "studio.sqlite")
-	defer func() { os.Remove(dbFile); os.Remove(temp) }()
+	defer os.RemoveAll(temp)
 	if _, e = s.db.Exec("VACUUM INTO ?", dbFile); e != nil {
 		return "", e
 	}
@@ -137,26 +148,31 @@ func (s *Studio) snapshot(path string) (string, error) {
 		return "", e
 	}
 	records, e := catalog.List(backup)
+	if e == nil && full {
+		_, e = checkEditItems(backup, files)
+		if e == nil {
+			covers := make(map[string]bool)
+			for _, r := range records {
+				for _, key := range imageKeys(r) {
+					covers["covers/"+key] = true
+				}
+			}
+			e = validateRestored(backup, covers, &RestorePreview{})
+		}
+	}
 	backup.Close()
 	if e != nil {
 		return "", e
 	}
 	return writeNew(path, func(out io.Writer) error {
-		z := zip.NewWriter(out)
-		add := func(file, name string) error {
-			f, e := os.Open(file)
-			if e != nil {
+		w := snapshotWriter{z: zip.NewWriter(out), ctx: editor.ctx}
+		if full {
+			w.manifest = &backupManifest{Format: backupFormat}
+			if e := w.z.SetComment(backupFormat); e != nil {
 				return e
 			}
-			defer f.Close()
-			target, e := z.Create(name)
-			if e != nil {
-				return e
-			}
-			_, e = io.Copy(target, f)
-			return e
 		}
-		if e := add(dbFile, "studio.sqlite"); e != nil {
+		if e := w.add(temp, "studio.sqlite", "studio.sqlite", nil); e != nil {
 			return e
 		}
 		seen := make(map[string]bool)
@@ -168,12 +184,28 @@ func (s *Studio) snapshot(path string) (string, error) {
 				if !coverName.MatchString(key) {
 					return errors.New("封面名称无效")
 				}
-				if e := add(filepath.Join(s.data, "covers", key), "covers/"+key); e != nil {
+				if e := w.add(filepath.Join(s.data, "covers"), key, "covers/"+key, nil); e != nil {
 					return e
 				}
 				seen[key] = true
 			}
 		}
-		return z.Close()
+		if full {
+			for i, file := range files {
+				if e := w.add(editor.store.Dir, file.Path, "edits/"+file.Path, &files[i]); e != nil {
+					return e
+				}
+			}
+			// The external editor is not serialized by the Studio mutex. Catch a
+			// save (or a newly dirty tab) even after that file was already copied.
+			after, err := editor.store.BackupFiles(editor.ctx)
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(after, files) {
+				return errBackupChanged
+			}
+		}
+		return w.finish()
 	})
 }

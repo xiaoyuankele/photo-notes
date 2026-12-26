@@ -107,3 +107,14 @@ button.ps-edits:hover{background:#994715;color:white}
 .ps-progress p{font-size:13px}
 .ps-status>div>.ps-error,.lu-save>.ps-error,.pc-foot>.ps-error{border:0;padding:0}
 @media(max-width:1080px){.ps-filters{gap:12px}.ps-filters button{gap:3px;font-size:13px}.ps-status .width-tool{margin-right:0}.picks .view-line .popover:nth-child(2)>.control span{display:none}.picks .view-line .layout{gap:1px}}
+
+.ps-collect[open]{display:flex;flex-direction:column;width:min(760px,90vw)}
+.ps-collect section{overflow:auto;min-height:0;border-block:1px solid var(--line);margin-bottom:18px}
+.ps-collect article{display:grid;grid-template-columns:1fr 140px 122px;gap:4px 12px;padding:11px 5px;font-size:13px;overflow-wrap:anywhere}
+.ps-collect article+article{border-top:1px solid var(--line)}
+.ps-collect article small{grid-column:1/-1;color:#65645f;font-size:12px;user-select:text}
+.ps-collect article b{text-align:right}
+.ps-collect [data-status=saved] b{color:#286541}
+.ps-collect :is([data-status=failed],[data-status=conflict]) b{color:var(--red)}
+.ps-collect p{max-height:16vh;overflow:auto}
+@media(max-width:1080px){.ps-batch{flex-wrap:wrap}.ps-batch>span{flex-basis:100%;order:1;text-align:left}}

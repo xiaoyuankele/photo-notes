@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { CollectDialog } from './CollectDialog'
 import { CheckSquare, PencilLine, X } from 'lucide-react'
 import { api, type Item, type Session } from './api'
 
@@ -135,7 +136,7 @@ export function useEditSelection(filtered: Item[], owner: (p:Item)=>Session|unde
       setQueue(q => q && {...q, stopping:true})
     }
   }
-  return { selected, count:selectedItems.length, jobs:jobs.length, skipped, raw, clear, all, toggle, begin, queue, cancel,
+  return { selectedItems, owner, refresh, selected, count:selectedItems.length, jobs:jobs.length, skipped, raw, clear, all, toggle, begin, queue, cancel,
     send, result, dismiss:()=>setResult(undefined) }
 }
 
@@ -166,7 +167,25 @@ function QueueDialog({queue, batch}: {queue: Queue; batch: Selection}) {
 }
 
 export function SelectionBar({ batch, current, total }: { batch: Selection; current?: Item; total: number }) {
+  const [collect, setCollect] = useState<Map<string,string>>()
+  function preview() {
+    const names = new Map<string,string>()
+    const sessions = new Map<string,Set<string>>()
+    for (const p of batch.selectedItems) {
+      const s = batch.owner(p)
+      if (!s) continue
+      if (!sessions.has(s.name)) sessions.set(s.name,new Set())
+      sessions.get(s.name)!.add(s.id)
+    }
+    for (const p of batch.selectedItems) {
+      const s = batch.owner(p)
+      const scene = s && (sessions.get(s.name)!.size>1 ? s.path || s.id : s.name)
+      names.set(p.id,scene ? scene+' / '+p.path : p.path)
+    }
+    setCollect(names)
+  }
   return <>
+    {collect && <CollectDialog names={collect} close={()=>setCollect(undefined)} refresh={batch.refresh}/>}
     {batch.result && <div className="ps-batch-result" role={batch.result.error?'alert':'status'}>
       <span>{batch.result.text}</span>
       <button aria-label="关闭编辑提示" onClick={batch.dismiss}><X/></button>
@@ -180,6 +199,7 @@ export function SelectionBar({ batch, current, total }: { batch: Selection; curr
         {batch.raw && <span>RW2 按相机白平衡显影，色彩和画幅可能与直出不同</span>}
         {!batch.skipped && !batch.raw && '优先继续已有工程'}
       </span>
+      <button className="control" onClick={preview}>批量收录</button>
       <button className="solid" aria-label="编辑所选" disabled={!batch.jobs} title="在 PhotoCraft 中编辑所选照片 (E)" onClick={()=>batch.begin(current)}>
         <PencilLine/>编辑所选{batch.jobs!==batch.count && ' ('+batch.jobs+')'}
       </button>

@@ -1,8 +1,10 @@
 package editing
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -22,6 +24,10 @@ type pcSession struct {
 	Created int64  `json:"created,omitempty"`
 }
 
+// ErrPhotoCraftNotRunning permits disk-only backup when the recorded process
+// is gone. It does not establish that the last edit was saved before exit.
+var ErrPhotoCraftNotRunning = errors.New("PhotoCraft 已退出，无法确认最后的修改是否已保存，请重新打开工程核对后再收录")
+
 var errSession = errors.New("无法读取或写入 PhotoCraft 会话，请检查编辑器配置目录、权限及剩余空间")
 
 func (p *PhotoCraft) sessionFile() string {
@@ -29,11 +35,21 @@ func (p *PhotoCraft) sessionFile() string {
 }
 
 func (p *PhotoCraft) savedSession() (*pcSession, error) {
+	return p.readSession(false)
+}
+
+// Open may replace a dead session. A status check cannot infer the fate
+// of unsaved edits from the disappearance of the process.
+func (p *PhotoCraft) readSession(inspect bool) (*pcSession, error) {
 	path := p.sessionFile()
+	var missing error
+	if p.sessionSeen {
+		missing = errSession
+	}
 	for _, dir := range []string{filepath.Join(p.root, "editors"), filepath.Dir(path)} {
 		st, e := os.Lstat(dir)
 		if errors.Is(e, os.ErrNotExist) {
-			return nil, nil
+			return nil, missing
 		}
 		if e != nil || !st.IsDir() {
 			return nil, errSession
@@ -41,19 +57,26 @@ func (p *PhotoCraft) savedSession() (*pcSession, error) {
 	}
 	st, e := os.Lstat(path)
 	if errors.Is(e, os.ErrNotExist) {
-		return nil, nil
+		return nil, missing
 	}
+	p.sessionSeen = true
 	if e != nil || !st.Mode().IsRegular() || st.Size() > 8192 {
 		return nil, errSession
 	}
 	data, e := os.ReadFile(path)
 	var session pcSession
-	if e != nil || json.Unmarshal(data, &session) != nil || session.Port <= 0 || session.Port > 65535 || session.PID <= 0 || len(session.Key) == 0 {
+	if e != nil || json.Unmarshal(data, &session) != nil || session.Port <= 0 || session.Port > 65535 || session.PID <= 0 || uint64(session.PID) >= 0xffffffff || len(session.Key) == 0 {
 		return nil, errSession
 	}
 	// Windows can recycle a PID soon after process exit. Never adopt an
 	// unrelated window merely because its PID matches a stale session.
 	created, alive := pcProcess(session.PID)
+	if inspect && !alive {
+		return nil, ErrPhotoCraftNotRunning
+	}
+	if inspect && session.Created != created {
+		return nil, errors.New("PhotoCraft 会话已失效，请从摄影手记重新打开工程并核对保存状态")
+	}
 	if !alive || (session.Created != 0 && created != 0 && session.Created != created) {
 		return nil, nil
 	}
@@ -97,6 +120,7 @@ func (p *PhotoCraft) launch() (*pcClient, error) {
 		f.Close()
 		return nil, errors.New("无法打开 PhotoCraft，请检查程序安装及运行权限")
 	}
+	p.sessionSeen = true
 	go func() { _ = cmd.Wait() }()
 	session := pcSession{PID: cmd.Process.Pid, Port: port, Key: key}
 	session.Created, _ = pcProcess(session.PID)
@@ -109,7 +133,8 @@ func (p *PhotoCraft) launch() (*pcClient, error) {
 		if _, alive := pcProcess(session.PID); !alive {
 			return nil, errors.New("PhotoCraft 启动后退出，请检查程序版本或查看编辑器日志")
 		}
-		c, e := connectPC(port, token)
+		// Cold startup may still be loading fonts after binding its socket.
+		c, e := authenticatePC(port, token, 15*time.Second)
 		if e == nil || e != errConnection {
 			return c, e
 		}
@@ -140,7 +165,11 @@ func (p *PhotoCraft) Open(project string) error {
 		return err
 	}
 	var c *pcClient
+	inspectTimeout := pcInspectTimeout
 	if session == nil {
+		// The control socket can authenticate before the first UI frame is ready.
+		// Allow for cold start only on this connection, not in batch status checks.
+		inspectTimeout = 15 * time.Second
 		c, err = p.launch()
 	} else {
 		c, err = session.connect()
@@ -154,9 +183,17 @@ func (p *PhotoCraft) Open(project string) error {
 	if session != nil {
 		allowPCFocus(session.PID)
 	}
-	tab, err := c.document(project)
-	if err != nil {
+	if err := c.openDocument(project, inspectTimeout); err != nil {
 		return err
+	}
+	_ = c.request("ui.focus", nil, nil)
+	return nil
+}
+
+func (c *pcClient) openDocument(project string, inspectTimeout time.Duration) error {
+	tab, err := c.document(project, inspectTimeout)
+	if err != nil {
+		return fmt.Errorf("打开前检查标签失败，%w", err)
 	}
 	if tab == nil {
 		// Absolute paths let the interactive File > Save and the automation
@@ -174,7 +211,16 @@ func (p *PhotoCraft) Open(project string) error {
 			return err
 		}
 	}
-	_ = c.request("ui.focus", nil, nil)
+	// A fork can inherit its parent's display name until the first save.
+	// Check the actual active path, even if app.open echoed the requested path.
+	// Never repeat an open or activation on an ambiguous result.
+	tab, err = c.document(project, inspectTimeout)
+	if err != nil {
+		return fmt.Errorf("打开后核对活动工程失败，%w", err)
+	}
+	if tab == nil || !tab.active {
+		return errors.New("无法确认 PhotoCraft 已切换到目标工程，请核对当前标签后再继续编辑")
+	}
 	return nil
 }
 
@@ -183,7 +229,10 @@ func (p *PhotoCraft) Open(project string) error {
 func (p *PhotoCraft) Unsaved(project string) (bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	session, err := p.savedSession()
+	if !strings.EqualFold(filepath.Ext(project), ".pcraft") || !p.workFile(project, false) {
+		return false, errors.New("无法确认工程状态，请检查工作副本")
+	}
+	session, err := p.readSession(true)
 	if err != nil || session == nil {
 		return false, err
 	}
@@ -192,6 +241,16 @@ func (p *PhotoCraft) Unsaved(project string) (bool, error) {
 		return false, err
 	}
 	defer c.Close()
-	tab, err := c.document(project)
-	return tab != nil && tab.Dirty, err
+	tab, err := c.document(project, pcInspectTimeout)
+	if err != nil {
+		return false, err
+	}
+	current, err := p.readSession(true)
+	if err != nil {
+		return false, err
+	}
+	if current == nil || current.PID != session.PID || current.Port != session.Port || current.Created != session.Created || !bytes.Equal(current.Key, session.Key) {
+		return false, errSession
+	}
+	return tab != nil && tab.Dirty, nil
 }

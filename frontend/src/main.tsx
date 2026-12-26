@@ -181,7 +181,7 @@ function Studio(){
     list(prev=>prev.find(v=>v.id===saved.id)?prev.map(v=>v.id===saved.id?saved:v):[saved,...prev])
     return saved
   }
-  async function run(action:'import'|'export'|'backup'){
+  async function run(action:'import'|'export'){
     if(busy)return
     pending(true)
     try{
@@ -192,7 +192,7 @@ function Studio(){
         notice('已新增 '+report.added+' 条，更新 '+report.updated+' 条，跳过 '+report.skipped+' 条。'+
           (report.conflicts?.length?'需核对 '+report.conflicts.join('、'):''))
       }else{
-        const path=await (action==='export'?api.exportLibrary():api.backup())
+        const path=await api.exportLibrary()
         if(path)notice('已保存到 '+path)
       }
     }catch(e){notice(String(e))}finally{pending(false)}

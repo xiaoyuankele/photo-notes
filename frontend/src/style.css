@@ -113,3 +113,7 @@ dialog{padding:0;color:var(--ink);border:0;background:white;max-height:90vh;max-
 .toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:30;padding:13px 19px;font-size:14px;color:white;background:#1a1918;max-width:78%;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 button.toast:hover:not(:disabled){color:white}
 @media(max-width:1100px){.line span{padding:0 7px}.hero{margin:28px 0 13px}.mast{height:66px}.record{font-size:16px}.line{min-height:56px}.filters{gap:23px}.record .seq img{width:37px;height:40px}.keywords{font-size:13px}}
+
+dialog.data[open]{display:flex;flex-direction:column}
+.data .data-feedback{flex:none;max-height:18vh;overflow:auto;overflow-wrap:anywhere;user-select:text;padding:10px 24px;border-top:1px solid var(--line);font-size:14px}
+.data .data-feedback[role=alert]{color:var(--red)}

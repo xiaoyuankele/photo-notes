@@ -186,6 +186,8 @@ func (s Store) atRevision(item, id string, n int) (record, string, error) {
 	return m, dir, e
 }
 
+var errUnsaved = errors.New("PhotoCraft 中仍有未保存的修改，请先保存当前工程")
+
 func (s Store) checkSaved(path string) error {
 	if engine, ok := s.Engine.(interface{ Unsaved(string) (bool, error) }); ok {
 		dirty, e := engine.Unsaved(path)
@@ -193,7 +195,7 @@ func (s Store) checkSaved(path string) error {
 			return e
 		}
 		if dirty {
-			return errors.New("PhotoCraft 中仍有未保存的修改，请先保存当前工程")
+			return errUnsaved
 		}
 	}
 	return nil

@@ -7,7 +7,12 @@ export type Entry={
  checked?:string;evidenceUrl?:string;license?:string;platforms?:string;cover?:string;images?:string[]
 }
 export type Board={id:string;name:string;parent:string;entries:string[]}
-export type RestorePreview={token:string;records:number;sessions:number;photos:number;covers:number;boards:number}
+export type EditBackupInfo={projects:number;results:number;bytes:number}
+export type CollectItem={
+  itemId:string;versionId:string;number:number;revision:number;message:string
+  status:'ready'|'saved'|'unchanged'|'unsaved'|'missing'|'conflict'|'failed'|'unsupported'
+}
+export type RestorePreview=EditBackupInfo & {hasEdits:boolean;token:string;records:number;sessions:number;photos:number;covers:number;boards:number}
 export type Session={id:string;name:string;path:string;count:number;offline:boolean;unlinked?:boolean}
 export const images=(r:Entry)=>r.images?.length?r.images:r.cover?[r.cover]:[]
 export type Item={
@@ -69,5 +74,9 @@ export const api={
   openEditFolder:(id:string,version:string)=>invoke<void>('OpenEditFolder',id,version),
   exportPicks:(id:string)=>invoke<string>('ExportPicks',id),
   info:()=>invoke<string>('Info'),
+  editBackupInfo:()=>invoke<EditBackupInfo>('EditBackupInfo'),
+  backupWithEdits:()=>invoke<string>('BackupWithEdits'),
+  planCollect:(ids:string[])=>invoke<CollectItem[]>('PlanCollect',ids),
+  collectOne:(itemId:string,versionId:string,revision:number)=>invoke<CollectItem>('CollectOne',itemId,versionId,revision),
   backup:()=>invoke<string>('Backup'),
 }

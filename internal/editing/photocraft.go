@@ -18,13 +18,20 @@ import (
 type PhotoCraft struct {
 	root, gui, cli string
 	mu             sync.Mutex
+	sessionSeen    bool // guarded by mu; a vanished session file is not a clean exit
 }
 
 func NewPhotoCraft(root string) *PhotoCraft {
+	return NewPhotoCraftWithInstall(root, root)
+}
+
+// NewPhotoCraftWithInstall keeps restored projects and editor sessions separate
+// while reusing only the binaries from the original installation.
+func NewPhotoCraftWithInstall(root, installRoot string) *PhotoCraft {
 	p := &PhotoCraft{root: filepath.Clean(root)}
 	dir := os.Getenv("PHOTO_NOTES_PHOTOCRAFT_DIR")
 	if dir == "" {
-		dir = filepath.Join(p.root, "editors", "photocraft")
+		dir = filepath.Join(installRoot, "editors", "photocraft")
 		if runtime.GOOS == "darwin" {
 			if _, err := os.Stat(filepath.Join(dir, "PhotoCraft.app")); errors.Is(err, os.ErrNotExist) {
 				dir = "/Applications"
@@ -141,21 +148,35 @@ func (p *PhotoCraft) command(cmd *exec.Cmd) error {
 
 // CLI warnings may contain private paths and document contents. Keep bounded
 // diagnostics in memory and expose only fixed messages.
-type photoCraftLog struct{ data []byte }
+type photoCraftLog struct{ data, tail []byte }
 
 func (l *photoCraftLog) Write(b []byte) (int, error) {
-	l.data = append(l.data, b[:min(len(b), 16384-len(l.data))]...)
+	// Startup warnings can precede the actual CLI failure by many lines.
+	n := min(len(b), 16384-len(l.data))
+	l.data = append(l.data, b[:n]...)
+	const limit = 4096
+	rest := b[n:]
+	if len(rest) > limit {
+		rest = rest[len(rest)-limit:]
+	}
+	if excess := len(l.tail) + len(rest) - limit; excess > 0 {
+		l.tail = l.tail[:copy(l.tail, l.tail[excess:])]
+	}
+	l.tail = append(l.tail, rest...)
 	return len(b), nil
 }
 
 func (l *photoCraftLog) message(failed bool) string {
 	log := strings.ToLower(string(l.data))
 	if failed {
+		log += strings.ToLower(string(l.tail))
 		switch {
 		case strings.Contains(log, "no space"), strings.Contains(log, "disk full"), strings.Contains(log, "os error 112"):
 			return "PhotoCraft 没有足够的磁盘空间，请检查工作目录和暂存盘"
 		case strings.Contains(log, "permission denied"), strings.Contains(log, "access is denied"), strings.Contains(log, "os error 32"):
 			return "PhotoCraft 无法读写工作文件，请检查权限或等工程保存完毕后重试"
+		case strings.Contains(log, "invalid archive"), strings.Contains(log, "invalid zip"), strings.Contains(log, "unexpected eof"), strings.Contains(log, "invalid magic"):
+			return "PhotoCraft 输入文件格式无效或内容不完整，请核对工程后重试"
 		case strings.Contains(log, "memory"):
 			return "PhotoCraft 可用内存不足，请关闭其他工程后重试"
 		case strings.Contains(log, "unexpected argument"), strings.Contains(log, "unknown option"):
@@ -199,8 +220,11 @@ func (p *PhotoCraft) Convert(ctx context.Context, input, output string) (string,
 	if err := p.Available(); err != nil {
 		return "", err
 	}
-	if !p.workFile(input, false) || !p.workFile(output, true) {
-		return "", errors.New("编辑副本无效或目标文件已存在，请重新创建版本")
+	if !p.workFile(input, false) {
+		return "", errors.New("PhotoCraft 输入副本缺失、为空或路径无效，请检查工程后重试")
+	}
+	if !p.workFile(output, true) {
+		return "", errors.New("PhotoCraft 输出目录无效或目标文件已存在，未覆盖已有文件")
 	}
 	from, to := strings.ToLower(filepath.Ext(input)), strings.ToLower(filepath.Ext(output))
 	image := func(ext string) bool { return ext == ".jpg" || ext == ".jpeg" || ext == ".png" }
